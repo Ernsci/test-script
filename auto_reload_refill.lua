@@ -240,8 +240,7 @@ local function getBladeSetCount()
 		end
 	end
 
-	if setsLabel and (setsLabel:IsA("TextLabel") or setsLabel:IsA("TextButton")) then
-		local text = tostring(setsLabel.Text or "")
+	local function parseSetsText(text)
 		local a, b = string.match(text, "(%d+)%s*/%s*(%d+)")
 		if a then
 			return tonumber(a), tonumber(b), text
@@ -249,6 +248,24 @@ local function getBladeSetCount()
 		local n = string.match(text, "(%d+)")
 		if n then
 			return tonumber(n), nil, text
+		end
+		return nil
+	end
+
+	if setsLabel and (setsLabel:IsA("TextLabel") or setsLabel:IsA("TextButton")) then
+		local a,b,t = parseSetsText(tostring(setsLabel.Text or ""))
+		if a ~= nil then return a,b,t end
+	end
+
+	-- Last fallback: scan HUD texts for an "X / 3" style value
+	local hud = interface:FindFirstChild("HUD") or interface
+	for _, d in ipairs(hud:GetDescendants()) do
+		if d:IsA("TextLabel") or d:IsA("TextButton") then
+			local text = tostring(d.Text or "")
+			local a,b = string.match(text, "^(%d+)%s*/%s*(%d+)$")
+			if a and b then
+				return tonumber(a), tonumber(b), text
+			end
 		end
 	end
 	return nil
@@ -635,30 +652,39 @@ end
 _G.__AOTR_AUTO_RELOAD_RUNNING = true
 
 resolveRemotes(true)
+local initSets, initMaxSets, initRaw = getBladeSetCount()
+local initBroken, initWhy = isBroken()
 log("loaded. AUTO_RELOAD=", _G.AOTR_AUTO_RELOAD, "AUTO_REFILL=", _G.AOTR_AUTO_REFILL)
 log("POST=", postRemote and postRemote:GetFullName() or "nil", "GET=", getRemote and getRemote:GetFullName() or "nil")
+log("sets=", tostring(initSets), "/", tostring(initMaxSets), "raw=", tostring(initRaw), "broken=", tostring(initBroken), "why=", tostring(initWhy))
 log("RightAlt toggles. Use _G.AOTR_ReloadNow() to force.")
 
 task.spawn(function()
+	-- immediate check on load
+	local function tick()
+		if _G.AOTR_AUTO_REFILL and (now() - state.lastRefill) >= CONFIG.RefillCooldown then
+			state.lastRefill = now()
+			doSupplyRefill()
+		end
+
+		if not _G.AOTR_AUTO_RELOAD then return end
+
+		local should, mode, reason, broken, why, sets, maxSets = shouldAutoReload()
+		if should then
+			log(string.format("trigger %s; sets=%s/%s broken=%s why=%s reason=%s", tostring(mode), tostring(sets), tostring(maxSets), tostring(broken), tostring(why), tostring(reason)))
+			performReload(false)
+		end
+	end
+
+	local ok0, err0 = pcall(tick)
+	if not ok0 then warnf("startup check error:", err0) end
+
 	while _G.__AOTR_AUTO_RELOAD_RUNNING do
-		local ok, err = pcall(function()
-			if _G.AOTR_AUTO_REFILL and (now() - state.lastRefill) >= CONFIG.RefillCooldown then
-				state.lastRefill = now()
-				doSupplyRefill()
-			end
-
-			if not _G.AOTR_AUTO_RELOAD then return end
-
-			local should, mode, reason, broken, why, sets, maxSets = shouldAutoReload()
-			if should then
-				log(string.format("trigger %s; sets=%s/%s broken=%s why=%s reason=%s", tostring(mode), tostring(sets), tostring(maxSets), tostring(broken), tostring(why), tostring(reason)))
-				performReload(false)
-			end
-		end)
+		task.wait(CONFIG.CheckInterval)
+		local ok, err = pcall(tick)
 		if not ok then
 			warnf("loop error:", err)
 		end
-		task.wait(CONFIG.CheckInterval)
 	end
 end)
 

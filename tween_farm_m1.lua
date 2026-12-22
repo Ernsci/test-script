@@ -1,0 +1,436 @@
+--[[
+	AZ-AOTR :: Tween farm (top of titan) + M1/Slash_Release nape hit test script
+	Run in an executor while in Attack on Titan: Revolution.
+
+	What it does:
+	- Finds a titan nape (Workspace.Titans / common folders)
+	- Tweens/holds you above the titan nape (BodyPosition + BodyVelocity)
+	- Automatically uses M1 / Slash_Release attack to hit the nape (1 hit per attack cycle)
+	- Optionally registers hitbox (current contract) if enabled
+
+	Controls:
+	- _G.AOTR_TWEEN_FARM = true/false   (toggle)
+	- RightAlt toggles
+	- _G.AOTR_TweenFarmStop() stops and cleans up movers
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+
+local LP = Players.LocalPlayer
+
+_G.AOTR_TWEEN_FARM = _G.AOTR_TWEEN_FARM ~= false
+
+local CONFIG = {
+	-- Tween
+	HeightAboveNape = 25,      -- how high above nape to hold (top of titan)
+	TweenSpeed = 250,          -- max horizontal/overall move speed cap
+	NoClip = true,
+	UseTweenMovers = true,     -- true = BodyPosition+BodyVelocity; false = direct CFrame lerp
+
+	-- Attack (M1 / Slash_Release as requested)
+	AttackMode = "Both",       -- "M1" | "SlashRelease" | "Both" | "Register"
+	HitCooldown = 0.45,        -- seconds between M1 hits
+	HitDistance = 120,         -- max distance from nape to attempt hit
+	DamageFactor = 1.0,        -- used by Register mode (0.1..1.0)
+	AlsoRegisterHitbox = false, -- true = also POST Hitboxes/Register (current contract)
+
+	-- Targeting
+	TargetRefresh = 0.25,
+	Debug = true,
+}
+
+local state = {
+	target = nil,
+	lastScan = 0,
+	lastHit = 0,
+	bp = nil,
+	bv = nil,
+	root = nil,
+	collisionBackup = {},
+	running = false,
+}
+
+local function log(...)
+	if CONFIG.Debug then
+		print("[AOTR-TweenFarm]", ...)
+	end
+end
+
+local function warnf(...)
+	warn("[AOTR-TweenFarm]", ...)
+end
+
+local function now()
+	return os.clock()
+end
+
+local function getCharacter()
+	return LP and LP.Character
+end
+
+local function getRoot(char)
+	char = char or getCharacter()
+	return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function getHumanoid(char)
+	char = char or getCharacter()
+	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+-- Remotes -------------------------------------------------------------------
+
+local postRemote, getRemote, resolvedAt = nil, nil, 0
+
+local function findRemote(name)
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	for _, container in ipairs({ assets and assets:FindFirstChild("Remotes"), ReplicatedStorage:FindFirstChild("Remotes") }) do
+		if container then
+			local r = container:FindFirstChild(name)
+			if r and (r:IsA("RemoteEvent") or r:IsA("RemoteFunction")) then return r end
+		end
+	end
+	for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+		if d.Name == name and (d:IsA("RemoteEvent") or d:IsA("RemoteFunction")) then
+			return d
+		end
+	end
+	return nil
+end
+
+local function resolveRemotes(force)
+	if not force and postRemote and (now() - resolvedAt) < 30 then
+		return postRemote, getRemote
+	end
+	postRemote = findRemote("POST")
+	getRemote = findRemote("GET")
+	resolvedAt = now()
+	return postRemote, getRemote
+end
+
+local function callRemote(remote, ...)
+	if not remote then return nil, false end
+	local args = table.pack(...)
+	if remote:IsA("RemoteFunction") then
+		local ok, result = pcall(function()
+			return remote:InvokeServer(table.unpack(args, 1, args.n))
+		end)
+		return result, ok
+	end
+	local ok = pcall(function()
+		remote:FireServer(table.unpack(args, 1, args.n))
+	end)
+	return nil, ok
+end
+
+local function post(...)
+	local postR = resolveRemotes()
+	return select(2, callRemote(postR, ...))
+end
+
+-- Targeting -----------------------------------------------------------------
+
+local function findNape(model)
+	if not model or not model.Parent then return nil end
+	local hitboxes = model:FindFirstChild("Hitboxes")
+	if hitboxes then
+		local hit = hitboxes:FindFirstChild("Hit")
+		local nape = (hit and hit:FindFirstChild("Nape")) or hitboxes:FindFirstChild("Nape")
+		if nape and nape:IsA("BasePart") then return nape end
+	end
+	local nape = model:FindFirstChild("Nape", true)
+	if nape and nape:IsA("BasePart") then return nape end
+	for _, name in ipairs({ "WeakPoint", "Core", "Neck" }) do
+		local p = model:FindFirstChild(name, true)
+		if p and p:IsA("BasePart") then return p end
+	end
+	return nil
+end
+
+local function isAlive(model, nape)
+	if not model or not model.Parent then return false end
+	if nape and (not nape.Parent or not nape:IsDescendantOf(model)) then return false end
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if hum and hum.Health <= 0 then return false end
+	-- some games make nape transparent/anchored weirdly; only reject obvious dead markers
+	if hum and hum:GetAttribute("Dead") == true then return false end
+	return true
+end
+
+local function collectTitans()
+	local models = {}
+	local seen = {}
+	local function addFolder(folder)
+		if not folder then return end
+		for _, child in ipairs(folder:GetChildren()) do
+			if child:IsA("Model") and not seen[child] then
+				seen[child] = true
+				table.insert(models, child)
+			end
+		end
+		-- some raid setups nest deeper
+		for _, desc in ipairs(folder:GetDescendants()) do
+			if desc:IsA("Model") and not seen[desc] and desc:FindFirstChild("Hitboxes") then
+				seen[desc] = true
+				table.insert(models, desc)
+			end
+		end
+	end
+
+	for _, name in ipairs({ "Titans", "Enemies", "Boss", "Bosses", "Raid", "RaidTitans", "Spawns", "Entities", "Living", "Targets" }) do
+		addFolder(Workspace:FindFirstChild(name))
+	end
+	local map = Workspace:FindFirstChild("Map")
+	if map then
+		for _, child in ipairs(map:GetChildren()) do
+			if child:IsA("Folder") or child:IsA("Model") then
+				addFolder(child)
+			end
+		end
+	end
+
+	return models
+end
+
+local function pickTarget()
+	local root = getRoot()
+	local best, bestDist = nil, math.huge
+	for _, model in ipairs(collectTitans()) do
+		local nape = findNape(model)
+		if nape and isAlive(model, nape) then
+			local dist = root and (nape.Position - root.Position).Magnitude or 0
+			if dist < bestDist then
+				bestDist = dist
+				best = { model = model, nape = nape, dist = dist }
+			end
+		end
+	end
+	return best
+end
+
+-- Movement / tween ----------------------------------------------------------
+
+local function restoreCollisions()
+	for part, canCollide in pairs(state.collisionBackup) do
+		if part and part.Parent then
+			pcall(function() part.CanCollide = canCollide end)
+		end
+	end
+	table.clear(state.collisionBackup)
+end
+
+local function disableCollisions(char)
+	char = char or getCharacter()
+	if not char then return end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			if state.collisionBackup[part] == nil then
+				state.collisionBackup[part] = part.CanCollide == true
+			end
+			pcall(function() part.CanCollide = false end)
+		end
+	end
+end
+
+local function cleanupTween()
+	if state.bp then pcall(function() state.bp:Destroy() end) end
+	if state.bv then pcall(function() state.bv:Destroy() end) end
+	state.bp, state.bv = nil, nil
+	if state.root and state.root.Parent then
+		for _, name in ipairs({ "AOTR_TweenBP", "AOTR_TweenBV" }) do
+			local old = state.root:FindFirstChild(name)
+			if old then pcall(function() old:Destroy() end) end
+		end
+	end
+	state.root = nil
+	restoreCollisions()
+end
+
+local function ensureMovers(root)
+	if state.root ~= root or not state.bp or not state.bp.Parent or not state.bv or not state.bv.Parent then
+		cleanupTween()
+		local bp = Instance.new("BodyPosition")
+		bp.Name = "AOTR_TweenBP"
+		bp.MaxForce = Vector3.new(0, math.huge, 0)
+		bp.D = 1000
+		bp.P = 1000
+		bp.Position = root.Position
+		bp.Parent = root
+
+		local bv = Instance.new("BodyVelocity")
+		bv.Name = "AOTR_TweenBV"
+		bv.MaxForce = Vector3.new(8500, 8500, 8500)
+		bv.P = 1250
+		bv.Velocity = Vector3.zero
+		bv.Parent = root
+
+		state.bp = bp
+		state.bv = bv
+		state.root = root
+	end
+end
+
+local function moveAboveNape(target)
+	local char = getCharacter()
+	local root = getRoot(char)
+	local hum = getHumanoid(char)
+	if not root or not hum or hum.Health <= 0 then return false end
+	if not target or not target.nape or not target.nape.Parent then return false end
+
+	local napePos = target.nape.Position
+	local desired = Vector3.new(napePos.X, napePos.Y + CONFIG.HeightAboveNape, napePos.Z)
+
+	if CONFIG.UseTweenMovers then
+		ensureMovers(root)
+		state.bp.Position = desired
+		local delta = desired - root.Position
+		local dist = delta.Magnitude
+		if dist > 1 then
+			local speed = math.min(dist * 8, CONFIG.TweenSpeed)
+			state.bv.Velocity = (delta / dist) * speed
+		else
+			state.bv.Velocity = Vector3.zero
+		end
+	else
+		local alpha = math.clamp((CONFIG.TweenSpeed / 60) * 0.016 / math.max(1, (root.Position - desired).Magnitude), 0, 1)
+		if alpha <= 0 then alpha = 1 end
+		root.CFrame = root.CFrame:Lerp(CFrame.new(desired), alpha)
+	end
+
+	if CONFIG.NoClip then
+		disableCollisions(char)
+	else
+		restoreCollisions()
+	end
+
+	return true
+end
+
+-- Attack --------------------------------------------------------------------
+
+local function doM1Hit(nape)
+	resolveRemotes()
+	local mode = CONFIG.AttackMode
+	local did = false
+
+	if mode == "M1" or mode == "Both" then
+		-- User-requested: M1 / Slash_Release
+		did = post("Attacks", "M1") or did
+	end
+	if mode == "SlashRelease" or mode == "Both" then
+		did = post("Attacks", "Slash_Release") or did
+	end
+	if mode == "Register" then
+		-- Current contract fallback: slash + register + end (1 hit)
+		post("Attacks", "Slash", true)
+		if nape and nape.Parent then
+			local factor = math.clamp(tonumber(CONFIG.DamageFactor) or 1, 0.1, 1)
+			post("Hitboxes", "Register", nape, factor)
+		end
+		post("Attacks", "Slash", false)
+		did = true
+	end
+
+	-- If M1/SlashRelease mode was used, also register hitbox for reliability (one extra call, same target)
+	-- Keep this off by default to respect "m1 attack the slash release" request; enable by setting CONFIG.AlsoRegisterHitbox=true
+	if CONFIG.AlsoRegisterHitbox and nape and nape.Parent and mode ~= "Register" then
+		local factor = math.clamp(tonumber(CONFIG.DamageFactor) or 1, 0.1, 1)
+		post("Hitboxes", "Register", nape, factor)
+	end
+
+	return did
+end
+
+-- Control -------------------------------------------------------------------
+
+_G.AOTR_TweenFarmStop = function()
+	_G.AOTR_TWEEN_FARM = false
+	cleanupTween()
+	state.target = nil
+	log("stopped")
+end
+
+UIS.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.KeyCode == Enum.KeyCode.RightAlt then
+		_G.AOTR_TWEEN_FARM = not _G.AOTR_TWEEN_FARM
+		log("AOTR_TWEEN_FARM =", _G.AOTR_TWEEN_FARM)
+		if not _G.AOTR_TWEEN_FARM then
+			cleanupTween()
+		end
+	end
+end)
+
+if _G.__AOTR_TWEEN_FARM_RUNNING then
+	log("already running; globals updated")
+	return
+end
+_G.__AOTR_TWEEN_FARM_RUNNING = true
+
+resolveRemotes(true)
+log("loaded. AOTR_TWEEN_FARM=", _G.AOTR_TWEEN_FARM)
+log("POST=", postRemote and postRemote:GetFullName() or "nil")
+log("Mode=", CONFIG.AttackMode, "HeightAboveNape=", CONFIG.HeightAboveNape, "HitCooldown=", CONFIG.HitCooldown)
+log("RightAlt toggles. _G.AOTR_TweenFarmStop() to stop.")
+
+task.spawn(function()
+	while _G.__AOTR_TWEEN_FARM_RUNNING do
+		local ok, err = pcall(function()
+			if not _G.AOTR_TWEEN_FARM then
+				if state.bp or state.bv then cleanupTween() end
+				state.target = nil
+				return
+			end
+
+			local char = getCharacter()
+			local root = getRoot(char)
+			local hum = getHumanoid(char)
+			if not char or not root or not hum or hum.Health <= 0 then
+				cleanupTween()
+				state.target = nil
+				return
+			end
+
+			if not state.target or not state.target.model or not state.target.model.Parent or not isAlive(state.target.model, state.target.nape) then
+				state.target = pickTarget()
+				if state.target then
+					log("target:", state.target.model.Name, "dist=", string.format("%.1f", state.target.dist or 0))
+				end
+			else
+				-- refresh nape ref
+				if not state.target.nape or not state.target.nape.Parent then
+					state.target.nape = findNape(state.target.model)
+				end
+			end
+
+			local target = state.target
+			if not target or not target.nape or not target.nape.Parent then
+				cleanupTween()
+				return
+			end
+
+			moveAboveNape(target)
+
+			local dist = (target.nape.Position - root.Position).Magnitude
+			if dist <= CONFIG.HitDistance and (now() - state.lastHit) >= CONFIG.HitCooldown then
+				state.lastHit = now()
+				local did = doM1Hit(target.nape)
+				log("M1 hit sent:", tostring(did), "target=", target.model.Name, "dist=", string.format("%.1f", dist))
+			end
+		end)
+		if not ok then
+			warnf("loop error:", err)
+		end
+		task.wait(0.05)
+	end
+end)
+
+return {
+	Config = CONFIG,
+	State = state,
+	Stop = _G.AOTR_TweenFarmStop,
+}

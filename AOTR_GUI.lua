@@ -329,9 +329,10 @@ local function shouldAutoReload(c)
 		if sets<=0 then return true,"refill",broken,why,sets,maxSets end
 		-- 1/3-2/3: normal reload when broken
 		if (sets==1 or sets==2) and broken then return true,"reload",broken,why,sets,maxSets end
-		-- 3/3 full: allow reload if blades are broken, but not right after a refill (prevents refill loop)
+		-- 3/3 full: allow reload if blades are broken, but not right after refill/equip (prevents loop)
 		if type(maxSets)=="number" and sets>=maxSets then
-			local recentRefill = state.lastReloadAction and state.lastReloadAction.mode=="refill" and (now()-(state.lastReloadAction.time or 0)) < 6
+			local last = state.lastReloadAction
+			local recentRefill = last and (last.mode=="refill" or last.mode=="post-refill-equip") and (now()-(last.time or 0)) < 8
 			if broken and not recentRefill then return true,"reload",broken,why,sets,maxSets end
 			return false,"none",broken,why,sets,maxSets
 		end
@@ -400,9 +401,22 @@ local function performReload(force)
 	if isRefill then
 		pcall(doSupplyRefill)
 		local l,r=doFullReload()
-		-- Match reference: Full_Reload restores sets; no normal reload after (wastes set)
-		state.lastReload = now()+2.5
+		state.lastReload = now()+3
 		state.lastReloadAction = {time=now(), mode="refill", sets=sets, broken=broken}
+		-- After refill, blades may still be broken/not equipped. Do ONE equip reload after delay.
+		-- This usually results in 3/3 -> 2/3, which is normal game behavior.
+		task.delay(0.6, function()
+			pcall(function()
+				local sets2,max2 = getBladeSetCount()
+				local broken2 = select(1, isBroken())
+				if (type(sets2)=="number" and sets2 > 0) and broken2 then
+					local okEquip = doReloadBlade()
+					state.lastReload = now()+2
+					state.lastReloadAction = {time=now(), mode="post-refill-equip", sets=sets2, broken=broken2}
+					log("post-refill equip reload", tostring(okEquip), "setsBefore=", tostring(sets2).."/"..tostring(max2))
+				end
+			end)
+		end)
 		log("refill 0/3/full", "left=",tostring(l),"right=",tostring(r),"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why))
 		return true
 	end
@@ -740,7 +754,15 @@ task.spawn(function()
 				if ReloadCfg.AutoRefill and (now()-state.lastRefill) >= ReloadCfg.RefillCooldown then state.lastRefill=now(); pcall(doSupplyRefill) end
 				if ReloadCfg.AutoReload then
 					local should,mode,broken,why,sets,maxSets = shouldAutoReload()
-					if should then log("auto",mode,"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why)); performReload(false) end
+					if should then
+						local nowt = now()
+						if (nowt - (state.lastAutoLog or 0)) > 1.0 or state.lastAutoLogKey ~= (tostring(mode)..tostring(sets)..tostring(broken)) then
+							state.lastAutoLog = nowt
+							state.lastAutoLogKey = tostring(mode)..tostring(sets)..tostring(broken)
+							log("auto",mode,"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why))
+						end
+						performReload(false)
+					end
 				end
 			end
 		end)

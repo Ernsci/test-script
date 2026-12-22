@@ -249,9 +249,28 @@ local function getBladeSetCount()
 	for _,d in ipairs(hud:GetDescendants()) do if d:IsA("TextLabel") or d:IsA("TextButton") then local text=tostring(d.Text or ""); local a,b=string.match(text,"^(%d+)%s*/%s*(%d+)$"); if a and b then return tonumber(a),tonumber(b),text end end end
 end
 local function bladeParts(c) c=c or getChar(); local t={}; if not c then return t end for _,n in ipairs(c:GetDescendants()) do if n:IsA("BasePart") and string.match(n.Name,"^Blade_%d+$") then table.insert(t,n) end end return t end
+local function getRigBlade(c)
+	c=c or getChar(); if not c or not LP then return nil end
+	local rig = c:FindFirstChild("Rig_" .. LP.Name)
+	if not rig then
+		for _,d in ipairs(c:GetChildren()) do if string.sub(d.Name,1,4)=="Rig_" then rig=d break end end
+	end
+	if not rig then return nil end
+	local left = rig:FindFirstChild("LeftHand")
+	local right = rig:FindFirstChild("RightHand")
+	local b1 = left and left:FindFirstChild("Blade_1")
+	local b2 = right and right:FindFirstChild("Blade_1")
+	return b1 or b2
+end
 local function isBroken(c)
 	c=c or getChar(); if not c then return false,"no-char" end
 	if c:GetAttribute("BladesBroken")==true or c:GetAttribute("Broken")==true or c:GetAttribute("BladeBroken")==true then return true,"char-attr" end
+	local rigBlade = getRigBlade(c)
+	if rigBlade then
+		if rigBlade:GetAttribute("Broken")==true or rigBlade.Transparency>=1 then
+			return true,"rig-blade"
+		end
+	end
 	local intact=false
 	for _,blade in ipairs(bladeParts(c)) do
 		local broken = blade:GetAttribute("Broken")==true
@@ -260,6 +279,8 @@ local function isBroken(c)
 		intact=true
 	end
 	if intact then return false,"intact" end
+	-- no blade parts found: treat as broken/out (common when blades are gone)
+	if rigBlade == nil then return true,"no-blades" end
 	return false,"unknown"
 end
 local function shouldAutoReload(c)
@@ -267,7 +288,7 @@ local function shouldAutoReload(c)
 	if type(sets)=="number" then
 		if sets<=0 then return true,"refill",broken,why,sets,maxSets end
 		if (sets==1 or sets==2) and broken then return true,"reload",broken,why,sets,maxSets end
-		if type(maxSets)=="number" and sets>=maxSets then return false,"none",broken,why,sets,maxSets end
+		if type(maxSets)=="number" and sets>=maxSets and not broken then return false,"none",broken,why,sets,maxSets end
 		if broken then return true,"reload",broken,why,sets,maxSets end
 		return false,"none",broken,why,sets,maxSets
 	end
@@ -321,7 +342,13 @@ local function performReload(force)
 	if isRefill then
 		pcall(doSupplyRefill)
 		local l,r=doFullReload()
-		-- don't do normal reload after full reload (wastes a set)
+		-- after refill sets are restored (3/3) but blades may not be equipped; do ONE normal reload to equip blades
+		task.delay(0.35, function()
+			pcall(function()
+				local ok2 = doReloadBlade()
+				log("post-refill equip reload", tostring(ok2))
+			end)
+		end)
 		state.lastReload = now()+2.5
 		log("refill 0/3/full", "left=",tostring(l),"right=",tostring(r),"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why))
 		return true

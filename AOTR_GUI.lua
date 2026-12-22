@@ -467,19 +467,31 @@ end
 -- Safety
 -- =========================
 local SafetyCfg = { AntiAFK=true, AntiGrab=false, AutoUnstuck=false, StuckSeconds=4, StuckMoveDistance=2.5, UnstuckCooldown=5, UnstuckHeight=120 }
+local function getConstraintParts(d)
+	local p0,p1
+	pcall(function() p0 = d.Part0 end)
+	pcall(function() p1 = d.Part1 end)
+	if p0 or p1 then return p0,p1 end
+	local a0,a1
+	pcall(function() a0 = d.Attachment0 end)
+	pcall(function() a1 = d.Attachment1 end)
+	pcall(function() p0 = a0 and a0.Parent end)
+	pcall(function() p1 = a1 and a1.Parent end)
+	return p0,p1
+end
+
 local function isGrabbed()
 	local c=getChar(); local h=getHum(c); local r=getRoot(c); if not c or not h or not r then return false,"no-char" end
 	local titans=Workspace:FindFirstChild("Titans")
 	-- any external weld/constraint connecting root to outside character
 	for _,d in ipairs(r:GetChildren()) do
 		if d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint") then
-			local p0=d.Part0; local p1=d.Part1
-			local other=(p0==r and p1) or (p1==r and p0) or nil
+			local p0,p1 = getConstraintParts(d)
+			local other=((p0==r and p1) or (p1==r and p0) or nil)
 			if other and not other:IsDescendantOf(c) then
 				if titans and other:IsDescendantOf(titans) then return true,"weld-to-titan" end
 				local n=string.lower(d.Name.." "..other.Name)
 				if string.find(n,"grab",1,true) or string.find(n,"hand",1,true) or string.find(n,"hold",1,true) then return true,"grab-weld" end
-				-- unknown external weld on root is suspicious during combat
 				return true,"external-weld:"..other.Name
 			end
 		end
@@ -497,13 +509,15 @@ local function breakGrabConstraints()
 		if d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint") or d:IsA("AlignPosition") or d:IsA("AlignOrientation") or d:IsA("LinearVelocity") then
 			local n=string.lower(d.Name)
 			local should = string.find(n,"grab",1,true) or string.find(n,"hold",1,true) or string.find(n,"capture",1,true)
-			local p0 = (d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint")) and d.Part0 or nil
-			local p1 = (d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint")) and d.Part1 or nil
+			local p0,p1
+			if d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint") then
+				p0,p1 = getConstraintParts(d)
+			end
 			local other = (p0 == r and p1) or (p1 == r and p0) or nil
-			-- don't break normal rig joints inside character
-			local internalRig = (d:IsA("Motor6D") and p0 and p1 and p0:IsDescendantOf(c) and p1:IsDescendantOf(c))
+			-- don't break normal rig joints/constraints inside character
+			local internalRig = (p0 and p1 and p0:IsDescendantOf(c) and p1:IsDescendantOf(c))
 			if internalRig then
-				should = false
+				should = string.find(n,"grab",1,true) or string.find(n,"hold",1,true) or string.find(n,"capture",1,true)
 			else
 				if other and not other:IsDescendantOf(c) then
 					should = true

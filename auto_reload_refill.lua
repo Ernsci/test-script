@@ -6,9 +6,8 @@
 	- Reads blade sets from HUD ("X / 3")
 	- Auto reload when sets are 1/3 or 2/3 (normal reload): GET("Blades","Reload")
 	- Refill when sets are 0/3 (station refill + full reload): GET("Blades","Full_Reload","Left"/"Right")
-	- Station refill: moves to nearest refill station, fires ProximityPrompt (if available),
-	  and calls GET("Attacks","Reload", stationPart)
-	- Optional gas/supply refill calls (POST S_Equipment/Equipment/Character/Attacks "Refill")
+	- Refills anywhere by default (fires reload/refill remotes directly, no station teleport)
+	- Optional station refill mode: set CONFIG.UseStationReload/MoveToStation = true
 	- Broken blade detection is used as fallback when HUD sets are unavailable
 
 	Controls:
@@ -34,8 +33,9 @@ local CONFIG = {
 	ReloadCooldown = 1.0,
 	RefillCooldown = 2.0,
 	StationWait = 0.15,
-	MoveToStation = true,
-	UseNearestStation = true, -- true = nearest; false = safest (farthest from nearest titan)
+	MoveToStation = false,     -- refill anywhere by default (no station teleport)
+	UseStationReload = false,  -- when true, also tries station prompt + GET("Attacks","Reload", stationPart)
+	UseNearestStation = true,  -- true = nearest; false = safest (farthest from nearest titan)
 	StationKeywords = { "refill", "supply", "supplies", "station", "gastank", "gas tank", "horse", "resupply", "depot" },
 	StationPartKeywords = { "refill", "gastank", "supplystation" },
 	Debug = true,
@@ -538,36 +538,43 @@ local function performReload(force)
 	state.lastReload = now()
 
 	local char = getCharacter()
-	local station, stations = pickStation()
-	state.station = station
 
-	if station then
-		log("station selected:", station.part and station.part:GetFullName() or station.position, "distance=", string.format("%.1f", station.distance or -1), "total=", #stations)
-		if CONFIG.MoveToStation then
-			moveToStation(station)
-			task.wait(CONFIG.StationWait)
+	-- Optional station refill (disabled by default; user asked for anywhere refill)
+	if CONFIG.UseStationReload or CONFIG.MoveToStation then
+		local station, stations = pickStation()
+		state.station = station
+		if station then
+			log("station selected:", station.part and station.part:GetFullName() or station.position, "distance=", string.format("%.1f", station.distance or -1), "total=", #stations)
+			if CONFIG.MoveToStation then
+				moveToStation(station)
+				task.wait(CONFIG.StationWait)
+			end
+			if CONFIG.UseStationReload then
+				triggerPrompt(station.prompt)
+				doStationReload(station)
+			end
+		else
+			log("no refill station found; using direct remote refill")
 		end
-		triggerPrompt(station.prompt)
-		doStationReload(station)
-	else
-		log("no refill station found; trying direct reload")
 	end
 
 	local full, reason = needsFullReload(char)
 	local ok
 	if full then
+		-- 0/3: refill anywhere by firing remotes directly
+		pcall(doSupplyRefill)
 		local left, right = doFullReload()
 		ok = left or right
-		state.lastAction = "full_reload"
-		log("full reload:", "left=", tostring(left), "right=", tostring(right), "reason=", reason)
+		-- some versions may also need normal reload call
+		local normal = doReloadBlade()
+		state.lastAction = "full_reload_refill"
+		log("0/3 refill/full reload:", "left=", tostring(left), "right=", tostring(right), "normal=", tostring(normal), "reason=", reason)
 	else
+		-- 1/3 or 2/3: normal reload
 		ok = doReloadBlade()
 		state.lastAction = "reload"
-		log("reload:", tostring(ok), "reason=", reason)
+		log("1/3-2/3 reload:", tostring(ok), "reason=", reason)
 	end
-
-	-- also fire supply refill calls (safe extras)
-	pcall(doSupplyRefill)
 
 	return ok, state.lastAction
 end

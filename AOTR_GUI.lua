@@ -18,7 +18,7 @@ local LP = Players.LocalPlayer
 -- =========================
 -- UI
 -- =========================
-local WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
+local WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Ernsci/WindUI/main/dist/main.lua"))()
 
 local Window = WindUI:CreateWindow({
 	Title = "AZ-AOTR | Test GUI",

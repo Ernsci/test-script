@@ -26,16 +26,17 @@ _G.AOTR_TWEEN_FARM = _G.AOTR_TWEEN_FARM ~= false
 
 local CONFIG = {
 	-- Tween
-	HeightAboveNape = 25,      -- how high above nape to hold (top of titan)
+	HeightAboveNape = 45,      -- how high above nape to hold (top of titan)
 	TweenSpeed = 180,          -- studs/sec for CFrame tween
 	NoClip = true,
 	UseTweenMovers = false,    -- false = direct CFrame move (more reliable). true = BodyPosition+BodyVelocity
 
 	-- Attack
-	AttackMode = "All",        -- "All" (M1+Slash_Release+Register) | "Register" | "M1" | "SlashRelease" | "Both"
+	AttackMode = "All",        -- "All" (remote register + M1/Slash_Release + click fallback) | "Register" | "M1" | "SlashRelease" | "Both"
 	HitCooldown = 0.45,        -- seconds between M1 hits
-	HitDistance = 140,         -- max distance from nape to attempt hit
+	HitDistance = 160,         -- max distance from nape to attempt hit
 	DamageFactor = 1.0,        -- 0.1..1.0
+	UseM1Click = true,         -- also simulate left mouse click (M1) for slash
 
 	-- Targeting
 	TargetRefresh = 0.25,
@@ -329,6 +330,27 @@ end
 
 -- Attack --------------------------------------------------------------------
 
+local function simulateM1Click()
+	-- Some AOTR setups need actual M1 input to play slash animation/hit.
+	local ok = false
+
+	local vim = game:GetService("VirtualInputManager")
+	local char = getCharacter()
+	local tool = char and char:FindFirstChildOfClass("Tool")
+
+	if tool then
+		ok = pcall(function() tool:Activate() end) or ok
+	end
+
+	ok = pcall(function()
+		vim:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+		task.wait(0.03)
+		vim:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+	end) or ok
+
+	return ok
+end
+
 local function doM1Hit(nape)
 	resolveRemotes()
 	local mode = CONFIG.AttackMode
@@ -352,6 +374,10 @@ local function doM1Hit(nape)
 	end
 	if mode == "Register" or mode == "All" or CONFIG.AlsoRegisterHitbox then
 		did = doRegister() or did
+	end
+
+	if CONFIG.UseM1Click then
+		did = simulateM1Click() or did
 	end
 
 	return did

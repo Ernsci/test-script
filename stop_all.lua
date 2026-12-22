@@ -28,6 +28,24 @@ safe("AOTR_TweenFarmStop()", function()
 	end
 end)
 
+-- Fast farm
+safe("AOTR_FAST_FARM=false", function() _G.AOTR_FAST_FARM = false end)
+safe("__AOTR_FAST_FARM_RUNNING=false", function() _G.__AOTR_FAST_FARM_RUNNING = false end)
+safe("AOTR_FastFarmStop()", function()
+	if type(_G.AOTR_FastFarmStop) == "function" then
+		_G.AOTR_FastFarmStop()
+	end
+end)
+
+-- Auto retry / mission
+safe("AOTR_AUTO_RETRY=false", function() _G.AOTR_AUTO_RETRY = false end)
+safe("__AOTR_AUTO_RETRY_RUNNING=false", function() _G.__AOTR_AUTO_RETRY_RUNNING = false end)
+
+-- Safety / misc
+safe("AOTR_SAFETY=false", function() _G.AOTR_SAFETY = false end)
+safe("AOTR_ANTIGRAB=false", function() _G.AOTR_ANTIGRAB = false end)
+safe("__AOTR_SAFETY_RUNNING=false", function() _G.__AOTR_SAFETY_RUNNING = false end)
+
 -- Cleanup movers
 safe("cleanup movers", function()
 	local Players = game:GetService("Players")

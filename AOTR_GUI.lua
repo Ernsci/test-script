@@ -671,9 +671,20 @@ end)
 -- =========================
 -- UI wiring (WindUI)
 -- =========================
-local PREMIUM_KEY = "AZ-AOTR-PREMIUM" -- change this
+-- Premium gate (client-side). Executor Lua cannot be made truly secure; this only adds basic friction.
+local PREMIUM_KEY_HASH = 1768158639 -- replace with djb2 hash of your own key
 local premiumUnlocked = false
 local premiumBuilt = false
+local premiumAttempts = 0
+local premiumLockedUntil = 0
+
+local function djb2(str)
+	local hash = 5381
+	for i = 1, #str do
+		hash = ((hash * 33) + string.byte(str, i)) % 4294967296
+	end
+	return hash
+end
 
 local MainTab = Window:Tab({ Title = "Main", Icon = "sword" })
 local CombatTab = Window:Tab({ Title = "Combat", Icon = "target" })
@@ -940,10 +951,20 @@ unlockBtn = PremiumLock:Button({
 	Title = "Unlock Premium",
 	Callback = function()
 		if premiumBuilt then return end
+		if now() < premiumLockedUntil then
+			local waitSec = math.ceil(premiumLockedUntil - now())
+			WindUI:Notify({ Title = "AZ-AOTR", Content = "Too many attempts. Try again in " .. tostring(waitSec) .. "s", Duration = 3 })
+			return
+		end
 		local entered = string.gsub(tostring(keyValue or ""), "^%s*(.-)%s*$", "%1")
-		if entered == PREMIUM_KEY then
+		if entered == "" then
+			WindUI:Notify({ Title = "AZ-AOTR", Content = "Enter a key first", Duration = 2 })
+			return
+		end
+		if djb2(entered) == PREMIUM_KEY_HASH then
 			premiumUnlocked = true
 			premiumBuilt = true
+			premiumAttempts = 0
 			log("Premium unlocked")
 			-- hide key UI
 			pcall(function() if keyInput and keyInput.Destroy then keyInput:Destroy() end end)
@@ -957,7 +978,10 @@ unlockBtn = PremiumLock:Button({
 			buildUnstuckPremium()
 			WindUI:Notify({ Title = "AZ-AOTR", Content = "Premium unlocked. Features added.", Duration = 4 })
 		else
-			WindUI:Notify({ Title = "AZ-AOTR", Content = "Wrong key", Duration = 3 })
+			premiumAttempts += 1
+			local delay = math.min(30, premiumAttempts * 2)
+			premiumLockedUntil = now() + delay
+			WindUI:Notify({ Title = "AZ-AOTR", Content = "Wrong key (" .. tostring(premiumAttempts) .. ") - wait " .. tostring(delay) .. "s", Duration = 3 })
 		end
 	end
 })

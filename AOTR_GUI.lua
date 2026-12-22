@@ -389,17 +389,17 @@ local function performReload(force)
 		end
 	end
 
-	-- try station/gastank remotes (helpful for 0/3 refill anywhere)
-	local station = pickStation()
-	if station and ReloadCfg.UseStationReload then
-		pcall(function() if type(fireproximityprompt)=="function" and station.prompt then fireproximityprompt(station.prompt) end end)
-		pcall(function() doStationReload(station) end)
-	end
-	local gasTanks = Workspace:FindFirstChild("Unclimbable"); gasTanks = gasTanks and gasTanks:FindFirstChild("Reloads"); gasTanks = gasTanks and gasTanks:FindFirstChild("GasTanks")
-	if gasTanks then local refillPart=gasTanks:FindFirstChild("Refill") or gasTanks:FindFirstChildWhichIsA("BasePart"); if refillPart then pcall(function() get("Attacks","Reload",refillPart) end) end end
-
 	if isRefill then
+		-- 0/3 refill path only (do NOT do station/gastank refill on normal 1/3-2/3 reloads)
 		pcall(doSupplyRefill)
+		local station = pickStation()
+		if station and ReloadCfg.UseStationReload then
+			pcall(function() if type(fireproximityprompt)=="function" and station.prompt then fireproximityprompt(station.prompt) end end)
+			pcall(function() doStationReload(station) end)
+		end
+		local gasTanks = Workspace:FindFirstChild("Unclimbable"); gasTanks = gasTanks and gasTanks:FindFirstChild("Reloads"); gasTanks = gasTanks and gasTanks:FindFirstChild("GasTanks")
+		if gasTanks then local refillPart=gasTanks:FindFirstChild("Refill") or gasTanks:FindFirstChildWhichIsA("BasePart"); if refillPart then pcall(function() get("Attacks","Reload",refillPart) end) end end
+
 		local l,r=doFullReload()
 		state.lastReload = now()+3
 		state.lastReloadAction = {time=now(), mode="refill", sets=sets, broken=broken}
@@ -421,6 +421,7 @@ local function performReload(force)
 		return true
 	end
 
+	-- 1/3-2/3: normal reload only
 	local ok=doReloadBlade()
 	state.lastReload = now()+1.5
 	state.lastReloadAction = {time=now(), mode="reload", sets=sets, broken=broken}
@@ -1197,5 +1198,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27c", Duration = 4 })
-log("GUI loaded v2026-06-27c")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27d", Duration = 4 })
+log("GUI loaded v2026-06-27d")

@@ -428,11 +428,49 @@ local function breakGrabConstraints()
 	end
 	return removed
 end
-local function doEscape(reason)
-	if (now()-state.lastEscape) < 0.75 then return end; state.lastEscape=now()
-	local c=getChar(); local h=getHum(c); local r=getRoot(c); if not c or not h or not r then return end
+local function pressEscapePrompts()
+	-- AOTR grab escape prompts appear under Interface.Buttons (key name/button)
+	local ui = getUI()
+	if not ui then return 0 end
+	local buttons = ui:FindFirstChild("Buttons")
+	if not buttons then return 0 end
+	local pressed = 0
+	for _,v in ipairs(buttons:GetChildren()) do
+		if v and v.Name ~= "" then
+			local keyName = string.sub(tostring(v.Name), 1, 1)
+			local keyCode = Enum.KeyCode[keyName]
+			if keyCode then
+				pcall(function()
+					VIM:SendKeyEvent(true, keyCode, false, game)
+					task.wait(0.03)
+					VIM:SendKeyEvent(false, keyCode, false, game)
+				end)
+				pressed += 1
+			else
+				-- fallback: try full name
+				local okKC, kc = pcall(function() return Enum.KeyCode[v.Name] end)
+				if okKC and kc then
+					pcall(function()
+						VIM:SendKeyEvent(true, kc, false, game)
+						task.wait(0.03)
+						VIM:SendKeyEvent(false, kc, false, game)
+					end)
+					pressed += 1
+				end
+			end
+		end
+	end
+	return pressed
+end
 
-	log("escape", tostring(reason))
+local function doEscape(reason)
+	if (now()-state.lastEscape) < 0.2 then return end; state.lastEscape=now()
+	local c=getChar(); local h=getHum(c); local r=getRoot(c)
+
+	local pressed = pressEscapePrompts()
+	log("escape", tostring(reason), "pressedPrompts=", pressed)
+
+	if not c or not h or not r then return end
 	pcall(function() h.Sit=false; h.PlatformStand=false; h.AutoRotate=true; h.Jump=true end)
 	pcall(function() h:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 	pcall(function() h:ChangeState(Enum.HumanoidStateType.Running) end)
@@ -445,17 +483,17 @@ local function doEscape(reason)
 	pcall(function()
 		r.AssemblyLinearVelocity = Vector3.zero
 		r.AssemblyAngularVelocity = Vector3.zero
-		r.CFrame = r.CFrame + Vector3.new(0, 25, 0)
+		r.CFrame = r.CFrame + Vector3.new(0, 12, 0)
 	end)
 
-	-- repeat unsit/cleanup briefly (grab can reapply for a moment)
+	-- repeat prompt press + cleanup briefly (grab can persist)
 	task.spawn(function()
-		for _=1,6 do
+		for _=1,8 do
+			pressEscapePrompts()
 			local cc=getChar(); local hh=getHum(cc); local rr=getRoot(cc)
-			if not cc or not hh or not rr then break end
-			pcall(function() hh.Sit=false; hh.PlatformStand=false; hh:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+			if cc and hh then pcall(function() hh.Sit=false; hh.PlatformStand=false; hh:ChangeState(Enum.HumanoidStateType.GettingUp) end) end
 			breakGrabConstraints()
-			pcall(function() rr.AssemblyLinearVelocity = Vector3.new(0,30,0) end)
+			if rr then pcall(function() rr.AssemblyLinearVelocity = Vector3.new(0,20,0) end) end
 			task.wait(0.08)
 		end
 	end)
@@ -566,7 +604,14 @@ task.spawn(function()
 
 			-- Safety
 			local h=getHum(); local r=getRoot()
-			if SafetyCfg.AntiGrab then local grabbed,reason=isGrabbed(); if grabbed then doEscape(reason) end end
+			if SafetyCfg.AntiGrab then
+				local ui=getUI(); local buttons=ui and ui:FindFirstChild("Buttons")
+				if buttons and #buttons:GetChildren() > 0 then
+					doEscape("escape-prompt")
+				else
+					local grabbed,reason=isGrabbed(); if grabbed then doEscape(reason) end
+				end
+			end
 			if SafetyCfg.AutoUnstuck and r and h and h.Health>0 then
 				local pos=r.Position
 				if not state.lastPos then state.lastPos=pos; state.lastMovedAt=now()

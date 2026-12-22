@@ -673,6 +673,7 @@ end)
 -- =========================
 local PREMIUM_KEY = "AZ-AOTR-PREMIUM" -- change this
 local premiumUnlocked = false
+local premiumBuilt = false
 
 local MainTab = Window:Tab({ Title = "Main", Icon = "sword" })
 local CombatTab = Window:Tab({ Title = "Combat", Icon = "target" })
@@ -725,36 +726,44 @@ TweenSection:Toggle({
 	Callback = function(v) TweenCfg.NoClip = v; if not v then restoreCollisions() end end
 })
 
-local FarmSection = MainTab:Section({ Title = "Fast Farm (Ripper) [Premium]", Opened = false })
-FarmSection:Toggle({
-	Title = "Enable Fast Farm",
-	Desc = "Move titan napes to target (Fake_Head / above player)",
-	Default = false,
-	Callback = function(v)
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		state.running.fastFarm = v
-		if not v then cleanupFarmNapes() end
-		log("Fast Farm:", v)
-	end
+local FastFarmLocked = MainTab:Section({ Title = "Fast Farm (Ripper) [Premium]", Opened = false })
+local fastFarmLockedPara = FastFarmLocked:Paragraph({
+	Title = "Locked",
+	Desc = "Enter the premium key in Settings to unlock Fast Farm."
 })
-FarmSection:Toggle({
-	Title = "Use Fake_Head",
-	Default = true,
-	Callback = function(v) FarmCfg.UseFakeHead = v end
-})
-FarmSection:Toggle({
-	Title = "Fallback Above Player",
-	Default = true,
-	Callback = function(v) FarmCfg.FollowPlayerIfNoFakeHead = v end
-})
-FarmSection:Slider({
-	Title = "Nape Size",
-	Value = { Min = 100, Max = 10000, Default = 10000 },
-	Callback = function(v)
-		local n = tonumber(v) or 10000
-		FarmCfg.NapeSize = Vector3.new(n,n,n)
-	end
-})
+
+local function buildFastFarmPremium()
+	if not premiumBuilt then return end
+	pcall(function() if fastFarmLockedPara and fastFarmLockedPara.Destroy then fastFarmLockedPara:Destroy() end end)
+	FastFarmLocked:Toggle({
+		Title = "Enable Fast Farm",
+		Desc = "Move titan napes to target (Fake_Head / above player)",
+		Default = false,
+		Callback = function(v)
+			state.running.fastFarm = v
+			if not v then cleanupFarmNapes() end
+			log("Fast Farm:", v)
+		end
+	})
+	FastFarmLocked:Toggle({
+		Title = "Use Fake_Head",
+		Default = true,
+		Callback = function(v) FarmCfg.UseFakeHead = v end
+	})
+	FastFarmLocked:Toggle({
+		Title = "Fallback Above Player",
+		Default = true,
+		Callback = function(v) FarmCfg.FollowPlayerIfNoFakeHead = v end
+	})
+	FastFarmLocked:Slider({
+		Title = "Nape Size",
+		Value = { Min = 100, Max = 10000, Default = 10000 },
+		Callback = function(v)
+			local n = tonumber(v) or 10000
+			FarmCfg.NapeSize = Vector3.new(n,n,n)
+		end
+	})
+end
 
 -- ========== COMBAT ==========
 local ReloadSection = CombatTab:Section({ Title = "Auto Reload / Refill", Opened = true })
@@ -814,26 +823,33 @@ CombatSection:Toggle({
 
 -- ========== AUTOMATION ==========
 local RetrySection = AutomationTab:Section({ Title = "Auto Retry / Mission End", Opened = true })
-RetrySection:Toggle({
-	Title = "Auto Retry (Rewards Screen) [Premium]",
-	Desc = "Detect Rewards screen and click Retry",
-	Default = false,
-	Callback = function(v)
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		state.running.retry = v; RetryCfg.Enabled = v
-		log("Auto Retry:", v)
-	end
+local retryLockedPara = RetrySection:Paragraph({
+	Title = "Locked",
+	Desc = "Enter the premium key in Settings to unlock Auto Retry."
 })
-RetrySection:Slider({
-	Title = "Retry Delay (s)",
-	Value = { Min = 0.1, Max = 5, Default = 1, Step = 0.1 },
-	Callback = function(v) RetryCfg.RetryDelay = tonumber(v) or 1 end
-})
-RetrySection:Toggle({
-	Title = "Use Retry Remote (extra)",
-	Default = false,
-	Callback = function(v) RetryCfg.UseRetryRemote = v end
-})
+local function buildRetryPremium()
+	if not premiumBuilt then return end
+	pcall(function() if retryLockedPara and retryLockedPara.Destroy then retryLockedPara:Destroy() end end)
+	RetrySection:Toggle({
+		Title = "Auto Retry (Rewards Screen)",
+		Desc = "Detect Rewards screen and click Retry",
+		Default = false,
+		Callback = function(v)
+			state.running.retry = v; RetryCfg.Enabled = v
+			log("Auto Retry:", v)
+		end
+	})
+	RetrySection:Slider({
+		Title = "Retry Delay (s)",
+		Value = { Min = 0.1, Max = 5, Default = 1, Step = 0.1 },
+		Callback = function(v) RetryCfg.RetryDelay = tonumber(v) or 1 end
+	})
+	RetrySection:Toggle({
+		Title = "Use Retry Remote (extra)",
+		Default = false,
+		Callback = function(v) RetryCfg.UseRetryRemote = v end
+	})
+end
 
 local SkipSection = AutomationTab:Section({ Title = "Auto Skip / Chests", Opened = true })
 SkipSection:Toggle({
@@ -855,23 +871,27 @@ SkipSection:Slider({
 
 -- ========== SAFETY ==========
 local SafetySection = SafetyTab:Section({ Title = "Anti-Grab / Escape", Opened = true })
-SafetySection:Toggle({
-	Title = "Anti-Grab / Auto Escape [Premium]",
-	Desc = "Presses AOTR grab prompt keys + cleanup",
-	Default = false,
-	Callback = function(v)
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		SafetyCfg.AntiGrab = v
-		log("Anti-Grab:", v)
-	end
+local safetyLockedPara = SafetySection:Paragraph({
+	Title = "Locked",
+	Desc = "Enter the premium key in Settings to unlock Anti-Grab/Escape."
 })
-SafetySection:Button({
-	Title = "Escape Now",
-	Callback = function()
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		doEscape("manual")
-	end
-})
+local function buildSafetyPremium()
+	if not premiumBuilt then return end
+	pcall(function() if safetyLockedPara and safetyLockedPara.Destroy then safetyLockedPara:Destroy() end end)
+	SafetySection:Toggle({
+		Title = "Anti-Grab / Auto Escape",
+		Desc = "Presses AOTR grab prompt keys + cleanup",
+		Default = false,
+		Callback = function(v)
+			SafetyCfg.AntiGrab = v
+			log("Anti-Grab:", v)
+		end
+	})
+	SafetySection:Button({
+		Title = "Escape Now",
+		Callback = function() doEscape("manual") end
+	})
+end
 
 local UnstuckSection = SafetyTab:Section({ Title = "Movement Safety", Opened = true })
 UnstuckSection:Toggle({
@@ -879,47 +899,63 @@ UnstuckSection:Toggle({
 	Default = true,
 	Callback = function(v) SafetyCfg.AntiAFK = v; if v then setupAntiAfk() end end
 })
-UnstuckSection:Toggle({
-	Title = "Auto Unstuck [Premium]",
-	Default = false,
-	Callback = function(v)
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		SafetyCfg.AutoUnstuck = v
-	end
+local unstuckLockedPara = UnstuckSection:Paragraph({
+	Title = "Premium Locked",
+	Desc = "Unlock key in Settings for Auto Unstuck."
 })
-UnstuckSection:Slider({
-	Title = "Stuck Seconds",
-	Value = { Min = 2, Max = 15, Default = 4, Step = 0.5 },
-	Callback = function(v) SafetyCfg.StuckSeconds = tonumber(v) or 4 end
-})
-UnstuckSection:Button({
-	Title = "Unstuck Now",
-	Callback = function()
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		doUnstuck("manual")
-	end
-})
+local function buildUnstuckPremium()
+	if not premiumBuilt then return end
+	pcall(function() if unstuckLockedPara and unstuckLockedPara.Destroy then unstuckLockedPara:Destroy() end end)
+	UnstuckSection:Toggle({
+		Title = "Auto Unstuck",
+		Default = false,
+		Callback = function(v) SafetyCfg.AutoUnstuck = v end
+	})
+	UnstuckSection:Slider({
+		Title = "Stuck Seconds",
+		Value = { Min = 2, Max = 15, Default = 4, Step = 0.5 },
+		Callback = function(v) SafetyCfg.StuckSeconds = tonumber(v) or 4 end
+	})
+	UnstuckSection:Button({
+		Title = "Unstuck Now",
+		Callback = function() doUnstuck("manual") end
+	})
+end
 
--- ========== SETTINGS ==========
+-- ========== SETTINGS / PREMIUM KEY ==========
 local PremiumLock = SettingsTab:Section({ Title = "Premium Key", Opened = true })
-PremiumLock:Paragraph({
+local premiumDesc = PremiumLock:Paragraph({
 	Title = "Premium",
-	Desc = "Unlocks Fast Farm (Ripper), Auto Retry, Anti-Grab/Escape, Auto Unstuck."
+	Desc = "Enter key to unlock: Fast Farm (Ripper), Auto Retry, Anti-Grab/Escape, Auto Unstuck."
 })
 local keyValue = ""
-PremiumLock:Input({
+local keyInput = PremiumLock:Input({
 	Title = "Key",
 	Desc = "Enter premium key",
 	Placeholder = "key...",
 	Callback = function(v) keyValue = tostring(v or "") end
 })
-PremiumLock:Button({
+local unlockBtn
+unlockBtn = PremiumLock:Button({
 	Title = "Unlock Premium",
 	Callback = function()
-		if keyValue == PREMIUM_KEY then
+		if premiumBuilt then return end
+		local entered = string.gsub(tostring(keyValue or ""), "^%s*(.-)%s*$", "%1")
+		if entered == PREMIUM_KEY then
 			premiumUnlocked = true
+			premiumBuilt = true
 			log("Premium unlocked")
-			WindUI:Notify({ Title = "AZ-AOTR", Content = "Premium unlocked", Duration = 3 })
+			-- hide key UI
+			pcall(function() if keyInput and keyInput.Destroy then keyInput:Destroy() end end)
+			pcall(function() if unlockBtn and unlockBtn.Destroy then unlockBtn:Destroy() end end)
+			pcall(function() if premiumDesc and premiumDesc.Destroy then premiumDesc:Destroy() end end)
+			pcall(function() PremiumLock:Paragraph({ Title = "Premium Unlocked", Desc = "Premium features are now available in Main/Automation/Safety tabs." }) end)
+			-- show premium features
+			buildFastFarmPremium()
+			buildRetryPremium()
+			buildSafetyPremium()
+			buildUnstuckPremium()
+			WindUI:Notify({ Title = "AZ-AOTR", Content = "Premium unlocked. Features added.", Duration = 4 })
 		else
 			WindUI:Notify({ Title = "AZ-AOTR", Content = "Wrong key", Duration = 3 })
 		end

@@ -751,6 +751,14 @@ task.spawn(function()
 		local okReload, errReload = pcall(function()
 			-- Reload/refill (runs when Auto Reload toggle is on, or when Tween Farm is on)
 			if state.running.reload or state.running.tweenFarm then
+				local setsNow,maxNow = getBladeSetCount()
+				if setsNow ~= nil then
+					local key = tostring(setsNow).."/"..tostring(maxNow)
+					if state.lastSeenSetsKey ~= key then
+						log("SETS", tostring(state.lastSeenSetsKey or "nil"), "->", key)
+						state.lastSeenSetsKey = key
+					end
+				end
 				if ReloadCfg.AutoRefill and (now()-state.lastRefill) >= ReloadCfg.RefillCooldown then state.lastRefill=now(); pcall(doSupplyRefill) end
 				if ReloadCfg.AutoReload then
 					local should,mode,broken,why,sets,maxSets = shouldAutoReload()

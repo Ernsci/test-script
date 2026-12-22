@@ -663,7 +663,12 @@ local function pressEscapePrompts()
 				if okKC then keyCode = kc end
 			end
 			if keyCode then
-				pcall(function() VIM:SendKeyEvent(true, keyCode, false, game) end)
+				pcall(function()
+					VIM:SendKeyEvent(true, keyCode, false, game)
+					task.delay(0.03, function()
+						pcall(function() VIM:SendKeyEvent(false, keyCode, false, game) end)
+					end)
+				end)
 				pressed += 1
 			end
 		end
@@ -672,8 +677,10 @@ local function pressEscapePrompts()
 end
 
 local function doEscape(reason)
+	if (now() - (state.lastEscape or 0)) < 0.1 then return end
 	local pressed = pressEscapePrompts()
 	if pressed > 0 then
+		state.lastEscape = now()
 		log("escape", tostring(reason), "pressedPrompts=", pressed)
 	end
 end
@@ -1201,5 +1208,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27k (all unlocked)", Duration = 4 })
-log("GUI loaded v2026-06-27k (all unlocked)")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27l (all unlocked)", Duration = 4 })
+log("GUI loaded v2026-06-27l (all unlocked)")

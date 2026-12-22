@@ -261,7 +261,7 @@ end
 -- =========================
 -- Reload / Refill
 -- =========================
-local ReloadCfg = { AutoReload=true, AutoRefill=true, ReloadCooldown=1.0, RefillCooldown=2.0, MoveToStation=false, UseStationReload=true, StationKeywords={"refill","supply","supplies","station","gastank","gas tank","horse","resupply","depot"}, StationPartKeywords={"refill","gastank","supplystation"} }
+local ReloadCfg = { AutoReload=true, AutoRefill=false, ReloadCooldown=1.0, RefillCooldown=2.0, MoveToStation=false, UseStationReload=true, StationKeywords={"refill","supply","supplies","station","gastank","gas tank","horse","resupply","depot"}, StationPartKeywords={"refill","gastank","supplystation"} }
 local function findByBracketPath(root,path)
 	if not root then return nil end
 	local node=root; local i=1
@@ -759,7 +759,7 @@ task.spawn(function()
 						state.lastSeenSetsKey = key
 					end
 				end
-				if ReloadCfg.AutoRefill and (now()-state.lastRefill) >= ReloadCfg.RefillCooldown then state.lastRefill=now(); pcall(doSupplyRefill) end
+				-- periodic supply refill intentionally not auto-run here (it can reset blade sets to 3/3)
 				if ReloadCfg.AutoReload then
 					local should,mode,broken,why,sets,maxSets = shouldAutoReload()
 					if should then
@@ -937,9 +937,9 @@ ReloadSection:Toggle({
 	Callback = function(v) state.running.reload = v; log("Auto Reload:", v) end
 })
 ReloadSection:Toggle({
-	Title = "Auto Refill Supplies",
-	Desc = "Periodically send refill remotes",
-	Default = true,
+	Title = "Auto Refill Supplies (Gas/Supplies)",
+	Desc = "Periodically sends supply refill remotes (can reset blade sets in some cases). Keep OFF for normal blade reload.",
+	Default = false,
 	Callback = function(v) ReloadCfg.AutoRefill = v end
 })
 ReloadSection:Button({

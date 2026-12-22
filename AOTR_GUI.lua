@@ -382,39 +382,6 @@ end)
 local PREMIUM_KEY = "AZ-AOTR-PREMIUM" -- change this
 local premiumUnlocked = false
 
-local MainSection = MainTab:Section({ Title = "Fast Farm (Ripper)", Opened = true })
-MainSection:Toggle({
-	Title = "Enable Fast Farm",
-	Desc = "Move titan napes to target (Fake_Head / above player)",
-	Default = false,
-	Callback = function(v)
-		state.running.fastFarm = v
-		if not v then cleanupFarmNapes() end
-		log("Fast Farm:", v)
-	end
-})
-MainSection:Toggle({
-	Title = "Use Fake_Head",
-	Desc = "Use Workspace.Fake_Head when available",
-	Default = true,
-	Callback = function(v) FarmCfg.UseFakeHead = v end
-})
-MainSection:Toggle({
-	Title = "Fallback Above Player",
-	Desc = "If no Fake_Head, move napes above your character",
-	Default = true,
-	Callback = function(v) FarmCfg.FollowPlayerIfNoFakeHead = v end
-})
-MainSection:Slider({
-	Title = "Nape Size",
-	Desc = "Hitbox size (applied to nape)",
-	Value = { Min = 100, Max = 10000, Default = 10000 },
-	Callback = function(v)
-		local n = tonumber(v) or 10000
-		FarmCfg.NapeSize = Vector3.new(n,n,n)
-	end
-})
-
 local ReloadSection = MainTab:Section({ Title = "Auto Reload / Refill", Opened = true })
 ReloadSection:Toggle({
 	Title = "Enable Auto Reload/Refill",
@@ -458,6 +425,40 @@ PremiumLock:Button({
 		else
 			WindUI:Notify({ Title = "AZ-AOTR", Content = "Wrong key", Duration = 3 })
 		end
+	end
+})
+
+local PremiumFarmSection = PremiumTab:Section({ Title = "Fast Farm (Ripper)", Opened = true })
+PremiumFarmSection:Toggle({
+	Title = "Enable Fast Farm",
+	Desc = "Move titan napes to target (Fake_Head / above player)",
+	Default = false,
+	Callback = function(v)
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		state.running.fastFarm = v
+		if not v then cleanupFarmNapes() end
+		log("Fast Farm:", v)
+	end
+})
+PremiumFarmSection:Toggle({
+	Title = "Use Fake_Head",
+	Desc = "Use Workspace.Fake_Head when available",
+	Default = true,
+	Callback = function(v) FarmCfg.UseFakeHead = v end
+})
+PremiumFarmSection:Toggle({
+	Title = "Fallback Above Player",
+	Desc = "If no Fake_Head, move napes above your character",
+	Default = true,
+	Callback = function(v) FarmCfg.FollowPlayerIfNoFakeHead = v end
+})
+PremiumFarmSection:Slider({
+	Title = "Nape Size",
+	Desc = "Hitbox size (applied to nape)",
+	Value = { Min = 100, Max = 10000, Default = 10000 },
+	Callback = function(v)
+		local n = tonumber(v) or 10000
+		FarmCfg.NapeSize = Vector3.new(n,n,n)
 	end
 })
 

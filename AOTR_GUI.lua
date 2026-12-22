@@ -289,12 +289,17 @@ end
 local function shouldAutoReload(c)
 	c=c or getChar(); local sets,maxSets,raw=getBladeSetCount(); local broken,why=isBroken(c)
 	if type(sets)=="number" then
+		-- 0/3: refill (restore sets)
 		if sets<=0 then return true,"refill",broken,why,sets,maxSets end
+		-- 1/3-2/3: normal reload only when blades are actually broken/out
 		if (sets==1 or sets==2) and broken then return true,"reload",broken,why,sets,maxSets end
-		if type(maxSets)=="number" and sets>=maxSets and not broken then return false,"none",broken,why,sets,maxSets end
+		-- 3/3 (full): don't auto-consume a set on stale/false broken detection
+		if type(maxSets)=="number" and sets>=maxSets then return false,"none",broken,why,sets,maxSets end
+		if sets>=3 then return false,"none",broken,why,sets,maxSets end
 		if broken then return true,"reload",broken,why,sets,maxSets end
 		return false,"none",broken,why,sets,maxSets
 	end
+	-- no sets info: only act when clearly broken (conservative)
 	if broken then return true,"reload",broken,why,sets,maxSets end
 	return false,"none",broken,why,sets,maxSets
 end
@@ -357,13 +362,7 @@ local function performReload(force)
 	if isRefill then
 		pcall(doSupplyRefill)
 		local l,r=doFullReload()
-		-- after refill sets are restored (3/3) but blades may not be equipped; do ONE normal reload to equip blades
-		task.delay(0.45, function()
-			pcall(function()
-				local ok2 = doReloadBlade()
-				log("post-refill equip reload", tostring(ok2))
-			end)
-		end)
+		-- Full_Reload restores sets/blades; do NOT do a normal reload after (wastes a set: 3/3 -> 2/3)
 		state.lastReload = now()+3
 		state.lastReloadAction = {time=now(), mode="refill", sets=sets, broken=broken}
 		log("refill 0/3/full", "left=",tostring(l),"right=",tostring(r),"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why))

@@ -265,22 +265,25 @@ end
 local function isBroken(c)
 	c=c or getChar(); if not c then return false,"no-char" end
 	if c:GetAttribute("BladesBroken")==true or c:GetAttribute("Broken")==true or c:GetAttribute("BladeBroken")==true then return true,"char-attr" end
+
+	local anyIntact = false
+	local anyBroken = false
+
 	local rigBlade = getRigBlade(c)
 	if rigBlade then
-		if rigBlade:GetAttribute("Broken")==true or rigBlade.Transparency>=1 then
-			return true,"rig-blade"
-		end
+		local broken = rigBlade:GetAttribute("Broken")==true or rigBlade.Transparency>=1
+		if broken then anyBroken = true else anyIntact = true end
 	end
-	local intact=false
+
 	for _,blade in ipairs(bladeParts(c)) do
-		local broken = blade:GetAttribute("Broken")==true
-		if blade.Transparency>=1 then broken=true end
-		if broken then return true,"blade:"..blade.Name end
-		intact=true
+		local broken = blade:GetAttribute("Broken")==true or blade.Transparency>=1
+		if broken then anyBroken = true else anyIntact = true end
 	end
-	if intact then return false,"intact" end
-	-- no blade parts found: treat as broken/out (common when blades are gone)
-	if rigBlade == nil then return true,"no-blades" end
+
+	if anyIntact then return false,"intact" end
+	if anyBroken then return true,"rig-blade" end
+	-- no blade parts found at all: likely out of blades
+	if rigBlade == nil and #bladeParts(c) == 0 then return true,"no-blades" end
 	return false,"unknown"
 end
 local function shouldAutoReload(c)
@@ -330,6 +333,18 @@ local function performReload(force)
 		isRefill = true
 	end
 
+	-- prevent rapid repeated reloads when blade state stays "broken" after reload
+	if not force and state.lastReloadAction then
+		local last = state.lastReloadAction
+		if (now() - (last.time or 0)) < 2.5 then
+			if last.mode == mode and last.sets == sets and last.broken == broken then
+				log("skip duplicate", mode, "sets=", tostring(sets).."/"..tostring(maxSets), "broken=", tostring(broken))
+				state.lastReload = now() + 1.5
+				return false
+			end
+		end
+	end
+
 	-- try station/gastank remotes (helpful for 0/3 refill anywhere)
 	local station = pickStation()
 	if station and ReloadCfg.UseStationReload then
@@ -343,19 +358,22 @@ local function performReload(force)
 		pcall(doSupplyRefill)
 		local l,r=doFullReload()
 		-- after refill sets are restored (3/3) but blades may not be equipped; do ONE normal reload to equip blades
-		task.delay(0.35, function()
+		task.delay(0.45, function()
 			pcall(function()
 				local ok2 = doReloadBlade()
 				log("post-refill equip reload", tostring(ok2))
 			end)
 		end)
-		state.lastReload = now()+2.5
+		state.lastReload = now()+3
+		state.lastReloadAction = {time=now(), mode="refill", sets=sets, broken=broken}
 		log("refill 0/3/full", "left=",tostring(l),"right=",tostring(r),"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why))
 		return true
 	end
 
 	local ok=doReloadBlade()
-	log("reload 1/3-2/3",tostring(ok),"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why))
+	state.lastReload = now()+1.5
+	state.lastReloadAction = {time=now(), mode="reload", sets=sets, broken=broken}
+	log("reload", tostring(ok), "sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why))
 	return ok
 end
 

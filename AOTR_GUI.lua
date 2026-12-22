@@ -37,9 +37,7 @@ local Window = WindUI:CreateWindow({
 	},
 })
 
-local MainTab = Window:Tab({ Title = "Main", Icon = "sword" })
-local PremiumTab = Window:Tab({ Title = "Premium", Icon = "lock" })
-local SettingsTab = Window:Tab({ Title = "Settings", Icon = "settings" })
+-- tabs created in UI wiring section
 
 -- =========================
 -- Shared helpers
@@ -51,7 +49,7 @@ local function getHum(c) c=c or getChar(); return c and c:FindFirstChildOfClass(
 local function getUI() local pg=LP and LP:FindFirstChildOfClass("PlayerGui"); return pg and (pg:FindFirstChild("Interface") or pg) end
 
 local state = {
-	running = { fastFarm=false, reload=false, retry=false, safety=false },
+	running = { fastFarm=false, reload=false, retry=false, safety=false, tweenFarm=false, autoSkip=false },
 	conns = {}, seenNapes = {}, collisionBackup = {},
 	lastReload=0, lastRefill=0, lastHit=0, lastScan=0, lastRemote=0, lastEscape=0, lastUnstuck=0, lastPos=nil, lastMovedAt=now(), lastNoTargetLog=0, target=nil,
 }
@@ -331,9 +329,10 @@ local function performReload(force)
 end
 
 -- =========================
--- Retry / Mission
+-- Retry / Mission / Auto Skip
 -- =========================
 local RetryCfg = { Enabled=false, RetryDelay=1.0, RetryCooldown=3.0, UseRetryRemote=false }
+local AutoSkipCfg = { Enabled=false, CheckInterval=1.0, OpenChests=false, LastRun=0 }
 local lastRewardsVisible=false; local lastRetry=0
 local function rewardsVisible()
 	local ui=getUI(); if not ui then return false end
@@ -364,6 +363,47 @@ local function doRetry()
 	local btn=findRetryButton(); if btn then clickGui(btn); log("retry clicked") else log("retry button not found") end
 	if RetryCfg.UseRetryRemote then resolveRemotes(); callRemote(getRemote or postRemote, "Functions","Retry","Add") end
 end
+
+local function findSkipButton()
+	local ui=getUI(); if not ui then return nil end
+	local skip = ui:FindFirstChild("Skip", true)
+	if skip then
+		local interact = skip:FindFirstChild("Interact")
+		if interact and interact:IsA("GuiButton") then return interact end
+		if skip:IsA("GuiButton") then return skip end
+	end
+	for _,d in ipairs((ui:GetDescendants())) do
+		if d:IsA("GuiButton") then
+			local n=string.lower(d.Name)
+			local t=""; pcall(function() t=string.lower(tostring(d.Text)) end)
+			if string.find(n,"skip",1,true) or string.find(t,"skip",1,true) then
+				return d
+			end
+		end
+	end
+	return nil
+end
+
+local function tryOpenRewardChests()
+	resolveRemotes()
+	local g = getRemote or postRemote
+	if not g then return end
+	pcall(function() callRemote(g, "S_Rewards", "Chest", "Free") end)
+	pcall(function() callRemote(g, "S_Rewards", "Chest", "Premium") end)
+end
+
+local function doAutoSkip()
+	if (now() - AutoSkipCfg.LastRun) < AutoSkipCfg.CheckInterval then return end
+	AutoSkipCfg.LastRun = now()
+	if AutoSkipCfg.OpenChests then pcall(tryOpenRewardChests) end
+	local skipBtn = findSkipButton()
+	if skipBtn then
+		local visible = true
+		pcall(function() visible = skipBtn.Visible ~= false end)
+		if visible then clickGui(skipBtn); log("skip clicked") end
+	end
+end
+
 
 -- =========================
 -- Safety
@@ -535,7 +575,7 @@ end
 _G.__AOTR_GUI_RUNNING = true
 _G.AOTR_GUI_Stop = function()
 	_G.__AOTR_GUI_RUNNING = false
-	state.running.fastFarm=false; state.running.reload=false; state.running.retry=false; state.running.tweenFarm=false
+	state.running.fastFarm=false; state.running.reload=false; state.running.retry=false; state.running.tweenFarm=false; state.running.autoSkip=false
 	SafetyCfg.AntiGrab=false; SafetyCfg.AutoUnstuck=false
 	cleanupFarmNapes(); cleanupTweenFarm()
 	log("GUI stopped")
@@ -602,6 +642,11 @@ task.spawn(function()
 				lastRewardsVisible = visible
 			end
 
+			-- Auto skip/chests
+			if state.running.autoSkip then
+				doAutoSkip()
+			end
+
 			-- Safety
 			local h=getHum(); local r=getRoot()
 			if SafetyCfg.AntiGrab then
@@ -629,6 +674,13 @@ end)
 local PREMIUM_KEY = "AZ-AOTR-PREMIUM" -- change this
 local premiumUnlocked = false
 
+local MainTab = Window:Tab({ Title = "Main", Icon = "sword" })
+local CombatTab = Window:Tab({ Title = "Combat", Icon = "target" })
+local AutomationTab = Window:Tab({ Title = "Automation", Icon = "repeat" })
+local SafetyTab = Window:Tab({ Title = "Safety", Icon = "shield" })
+local SettingsTab = Window:Tab({ Title = "Settings", Icon = "settings" })
+
+-- ========== MAIN ==========
 local TweenSection = MainTab:Section({ Title = "Tween Farm", Opened = true })
 TweenSection:Toggle({
 	Title = "Enable Tween Farm",
@@ -657,13 +709,55 @@ TweenSection:Slider({
 	Value = { Min = 10, Max = 120, Default = 45 },
 	Callback = function(v) TweenCfg.HeightAboveNape = tonumber(v) or 45 end
 })
+TweenSection:Slider({
+	Title = "Tween Speed (Slow)",
+	Value = { Min = 20, Max = 200, Default = 70 },
+	Callback = function(v) TweenCfg.TweenSpeedSlow = tonumber(v) or 70 end
+})
+TweenSection:Slider({
+	Title = "Tween Speed (Fast)",
+	Value = { Min = 60, Max = 350, Default = 180 },
+	Callback = function(v) TweenCfg.TweenSpeedFast = tonumber(v) or 180 end
+})
 TweenSection:Toggle({
 	Title = "Noclip",
 	Default = true,
 	Callback = function(v) TweenCfg.NoClip = v; if not v then restoreCollisions() end end
 })
 
-local ReloadSection = MainTab:Section({ Title = "Auto Reload / Refill", Opened = true })
+local FarmSection = MainTab:Section({ Title = "Fast Farm (Ripper) [Premium]", Opened = false })
+FarmSection:Toggle({
+	Title = "Enable Fast Farm",
+	Desc = "Move titan napes to target (Fake_Head / above player)",
+	Default = false,
+	Callback = function(v)
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		state.running.fastFarm = v
+		if not v then cleanupFarmNapes() end
+		log("Fast Farm:", v)
+	end
+})
+FarmSection:Toggle({
+	Title = "Use Fake_Head",
+	Default = true,
+	Callback = function(v) FarmCfg.UseFakeHead = v end
+})
+FarmSection:Toggle({
+	Title = "Fallback Above Player",
+	Default = true,
+	Callback = function(v) FarmCfg.FollowPlayerIfNoFakeHead = v end
+})
+FarmSection:Slider({
+	Title = "Nape Size",
+	Value = { Min = 100, Max = 10000, Default = 10000 },
+	Callback = function(v)
+		local n = tonumber(v) or 10000
+		FarmCfg.NapeSize = Vector3.new(n,n,n)
+	end
+})
+
+-- ========== COMBAT ==========
+local ReloadSection = CombatTab:Section({ Title = "Auto Reload / Refill", Opened = true })
 ReloadSection:Toggle({
 	Title = "Enable Auto Reload/Refill",
 	Desc = "0/3 refill, 1/3-2/3 reload (when broken)",
@@ -681,14 +775,137 @@ ReloadSection:Button({
 	Desc = "Force one reload/refill attempt",
 	Callback = function() performReload(true) end
 })
-
--- Premium tab (locked)
-local PremiumLock = PremiumTab:Section({ Title = "Premium Key", Opened = true })
-PremiumLock:Paragraph({
-	Title = "Locked",
-	Desc = "Enter key to unlock Premium features."
+ReloadSection:Button({
+	Title = "Refill Supplies Now",
+	Callback = function() pcall(doSupplyRefill); log("manual supply refill sent") end
 })
 
+local CombatSection = CombatTab:Section({ Title = "Attack / Hit", Opened = true })
+CombatSection:Dropdown({
+	Title = "Attack Mode (Tween Farm)",
+	Desc = "How tween farm hits napes",
+	Values = { "All", "M1", "SlashRelease", "Register", "Both" },
+	Value = "All",
+	Callback = function(v)
+		local val=v; if type(v)=="table" then val=v[1] or v.Value or "All" end
+		TweenCfg.AttackMode = tostring(val)
+	end
+})
+CombatSection:Slider({
+	Title = "Hit Cooldown (s)",
+	Value = { Min = 0.1, Max = 2, Default = 0.45, Step = 0.05 },
+	Callback = function(v) TweenCfg.HitCooldown = tonumber(v) or 0.45 end
+})
+CombatSection:Slider({
+	Title = "Hit Distance",
+	Value = { Min = 20, Max = 400, Default = 160 },
+	Callback = function(v) TweenCfg.HitDistance = tonumber(v) or 160 end
+})
+CombatSection:Slider({
+	Title = "Damage Factor",
+	Value = { Min = 0.1, Max = 1, Default = 1, Step = 0.05 },
+	Callback = function(v) TweenCfg.DamageFactor = tonumber(v) or 1 end
+})
+CombatSection:Toggle({
+	Title = "Use M1 Click Fallback",
+	Default = true,
+	Callback = function(v) TweenCfg.UseM1Click = v end
+})
+
+-- ========== AUTOMATION ==========
+local RetrySection = AutomationTab:Section({ Title = "Auto Retry / Mission End", Opened = true })
+RetrySection:Toggle({
+	Title = "Auto Retry (Rewards Screen) [Premium]",
+	Desc = "Detect Rewards screen and click Retry",
+	Default = false,
+	Callback = function(v)
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		state.running.retry = v; RetryCfg.Enabled = v
+		log("Auto Retry:", v)
+	end
+})
+RetrySection:Slider({
+	Title = "Retry Delay (s)",
+	Value = { Min = 0.1, Max = 5, Default = 1, Step = 0.1 },
+	Callback = function(v) RetryCfg.RetryDelay = tonumber(v) or 1 end
+})
+RetrySection:Toggle({
+	Title = "Use Retry Remote (extra)",
+	Default = false,
+	Callback = function(v) RetryCfg.UseRetryRemote = v end
+})
+
+local SkipSection = AutomationTab:Section({ Title = "Auto Skip / Chests", Opened = true })
+SkipSection:Toggle({
+	Title = "Auto Skip / Chest Claim",
+	Desc = "Presses Skip/Interact and can claim reward chests (from AOTR refs)",
+	Default = false,
+	Callback = function(v) state.running.autoSkip = v; AutoSkipCfg.Enabled = v; log("Auto Skip:", v) end
+})
+SkipSection:Toggle({
+	Title = "Open Reward Chests (Free/Premium)",
+	Default = false,
+	Callback = function(v) AutoSkipCfg.OpenChests = v end
+})
+SkipSection:Slider({
+	Title = "Skip Check Interval (s)",
+	Value = { Min = 0.2, Max = 5, Default = 1, Step = 0.1 },
+	Callback = function(v) AutoSkipCfg.CheckInterval = tonumber(v) or 1 end
+})
+
+-- ========== SAFETY ==========
+local SafetySection = SafetyTab:Section({ Title = "Anti-Grab / Escape", Opened = true })
+SafetySection:Toggle({
+	Title = "Anti-Grab / Auto Escape [Premium]",
+	Desc = "Presses AOTR grab prompt keys + cleanup",
+	Default = false,
+	Callback = function(v)
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		SafetyCfg.AntiGrab = v
+		log("Anti-Grab:", v)
+	end
+})
+SafetySection:Button({
+	Title = "Escape Now",
+	Callback = function()
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		doEscape("manual")
+	end
+})
+
+local UnstuckSection = SafetyTab:Section({ Title = "Movement Safety", Opened = true })
+UnstuckSection:Toggle({
+	Title = "Anti-AFK",
+	Default = true,
+	Callback = function(v) SafetyCfg.AntiAFK = v; if v then setupAntiAfk() end end
+})
+UnstuckSection:Toggle({
+	Title = "Auto Unstuck [Premium]",
+	Default = false,
+	Callback = function(v)
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		SafetyCfg.AutoUnstuck = v
+	end
+})
+UnstuckSection:Slider({
+	Title = "Stuck Seconds",
+	Value = { Min = 2, Max = 15, Default = 4, Step = 0.5 },
+	Callback = function(v) SafetyCfg.StuckSeconds = tonumber(v) or 4 end
+})
+UnstuckSection:Button({
+	Title = "Unstuck Now",
+	Callback = function()
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		doUnstuck("manual")
+	end
+})
+
+-- ========== SETTINGS ==========
+local PremiumLock = SettingsTab:Section({ Title = "Premium Key", Opened = true })
+PremiumLock:Paragraph({
+	Title = "Premium",
+	Desc = "Unlocks Fast Farm (Ripper), Auto Retry, Anti-Grab/Escape, Auto Unstuck."
+})
 local keyValue = ""
 PremiumLock:Input({
 	Title = "Key",
@@ -709,101 +926,22 @@ PremiumLock:Button({
 	end
 })
 
-local PremiumFarmSection = PremiumTab:Section({ Title = "Fast Farm (Ripper)", Opened = true })
-PremiumFarmSection:Toggle({
-	Title = "Enable Fast Farm",
-	Desc = "Move titan napes to target (Fake_Head / above player)",
-	Default = false,
-	Callback = function(v)
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		state.running.fastFarm = v
-		if not v then cleanupFarmNapes() end
-		log("Fast Farm:", v)
-	end
+local ConfigSection = SettingsTab:Section({ Title = "Config / Controls", Opened = true })
+ConfigSection:Paragraph({
+	Title = "Config",
+	Desc = "WindUI config folder: AZ-AOTR. (Save/Load depends on WindUI config system.)"
 })
-PremiumFarmSection:Toggle({
-	Title = "Use Fake_Head",
-	Desc = "Use Workspace.Fake_Head when available",
-	Default = true,
-	Callback = function(v) FarmCfg.UseFakeHead = v end
-})
-PremiumFarmSection:Toggle({
-	Title = "Fallback Above Player",
-	Desc = "If no Fake_Head, move napes above your character",
-	Default = true,
-	Callback = function(v) FarmCfg.FollowPlayerIfNoFakeHead = v end
-})
-PremiumFarmSection:Slider({
-	Title = "Nape Size",
-	Desc = "Hitbox size (applied to nape)",
-	Value = { Min = 100, Max = 10000, Default = 10000 },
-	Callback = function(v)
-		local n = tonumber(v) or 10000
-		FarmCfg.NapeSize = Vector3.new(n,n,n)
-	end
-})
-
-local PremiumSection = PremiumTab:Section({ Title = "Premium Features", Opened = true })
-PremiumSection:Toggle({
-	Title = "Auto Retry (Mission End)",
-	Desc = "Detect Rewards screen and click Retry",
-	Default = false,
-	Callback = function(v)
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		state.running.retry = v; RetryCfg.Enabled = v
-	end
-})
-PremiumSection:Toggle({
-	Title = "Anti-Grab / Escape",
-	Desc = "Attempts to break titan grab welds",
-	Default = false,
-	Callback = function(v)
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		SafetyCfg.AntiGrab = v
-	end
-})
-PremiumSection:Toggle({
-	Title = "Auto Unstuck",
-	Desc = "Teleports up if stuck for a few seconds",
-	Default = false,
-	Callback = function(v)
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		SafetyCfg.AutoUnstuck = v
-	end
-})
-PremiumSection:Button({
-	Title = "Escape Now",
-	Callback = function()
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		doEscape("manual")
-	end
-})
-PremiumSection:Button({
-	Title = "Unstuck Now",
-	Callback = function()
-		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
-		doUnstuck("manual")
-	end
-})
-
--- Settings / etc
-local SettingsSection = SettingsTab:Section({ Title = "Settings / Etc", Opened = true })
-SettingsSection:Toggle({
-	Title = "Anti-AFK",
-	Default = true,
-	Callback = function(v) SafetyCfg.AntiAFK = v; if v then setupAntiAfk() end end
-})
-SettingsSection:Button({
+ConfigSection:Button({
 	Title = "Stop All / Cleanup",
-	Desc = "Stops farm, reload, retry and cleans napes cache",
+	Desc = "Stops farm, reload, retry, skip and cleans napes cache",
 	Callback = function()
-		state.running.fastFarm=false; state.running.reload=false; state.running.retry=false; state.running.tweenFarm=false
+		state.running.fastFarm=false; state.running.reload=false; state.running.retry=false; state.running.tweenFarm=false; state.running.autoSkip=false
 		SafetyCfg.AntiGrab=false; SafetyCfg.AutoUnstuck=false
 		cleanupFarmNapes(); cleanupTweenFarm()
 		log("Stopped all")
 	end
 })
-SettingsSection:Button({
+ConfigSection:Button({
 	Title = "Destroy UI",
 	Callback = function()
 		if type(_G.AOTR_GUI_Stop) == "function" then pcall(_G.AOTR_GUI_Stop) end
@@ -811,5 +949,5 @@ SettingsSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded", Duration = 4 })
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded (Main/Combat/Automation/Safety/Settings)", Duration = 4 })
 log("GUI loaded")

@@ -37,7 +37,7 @@ local CONFIG = {
 	HitDistance = 160,         -- max distance from nape to attempt hit
 	DamageFactor = 1.0,        -- 0.1..1.0
 	UseM1Click = true,         -- also simulate left mouse click (M1) for slash
-	HitVelocityBoost = 120,    -- quick speed burst before M1 to help hit register
+	HitVelocityBoost = 0,      -- set >0 for a short momentum burst before hit (off by default)
 	HitVelocityTime = 0.08,    -- seconds to apply velocity burst before hit
 
 	-- Targeting

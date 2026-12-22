@@ -289,15 +289,19 @@ end
 local function shouldAutoReload(c)
 	c=c or getChar(); local sets,maxSets,raw=getBladeSetCount(); local broken,why=isBroken(c)
 	if type(sets)=="number" then
-		-- 0/3: refill (restore sets). Only when clearly 0.
-		if sets==0 then return true,"refill",broken,why,sets,maxSets end
-		-- 1/3-2/3: normal reload only when blades are actually broken/out
+		-- 0/3: refill
+		if sets<=0 then return true,"refill",broken,why,sets,maxSets end
+		-- 1/3-2/3: normal reload when broken
 		if (sets==1 or sets==2) and broken then return true,"reload",broken,why,sets,maxSets end
-		-- 3/3: allow reload when blades are clearly broken (out of blades) but with normal cooldown
-		if sets>=3 and broken then return true,"reload",broken,why,sets,maxSets end
+		-- 3/3 full: allow reload if blades are broken, but not right after a refill (prevents refill loop)
+		if type(maxSets)=="number" and sets>=maxSets then
+			local recentRefill = state.lastReloadAction and state.lastReloadAction.mode=="refill" and (now()-(state.lastReloadAction.time or 0)) < 6
+			if broken and not recentRefill then return true,"reload",broken,why,sets,maxSets end
+			return false,"none",broken,why,sets,maxSets
+		end
+		if broken then return true,"reload",broken,why,sets,maxSets end
 		return false,"none",broken,why,sets,maxSets
 	end
-	-- no sets info: only act when clearly broken
 	if broken then return true,"reload",broken,why,sets,maxSets end
 	return false,"none",broken,why,sets,maxSets
 end
@@ -360,15 +364,8 @@ local function performReload(force)
 	if isRefill then
 		pcall(doSupplyRefill)
 		local l,r=doFullReload()
-		-- After Full_Reload, sets are restored but blades may not be equipped visually.
-		-- Do one equip reload after a short delay so blades actually appear (ends up at 2/3, which is normal).
-		task.delay(0.5, function()
-			pcall(function()
-				local okEquip = doReloadBlade()
-				log("post-refill equip reload", tostring(okEquip))
-			end)
-		end)
-		state.lastReload = now()+4
+		-- Match reference: Full_Reload restores sets; no normal reload after (wastes set)
+		state.lastReload = now()+2.5
 		state.lastReloadAction = {time=now(), mode="refill", sets=sets, broken=broken}
 		log("refill 0/3/full", "left=",tostring(l),"right=",tostring(r),"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why))
 		return true

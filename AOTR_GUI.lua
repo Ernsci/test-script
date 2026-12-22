@@ -1,0 +1,533 @@
+--[[
+	AZ-AOTR GUI (WindUI)
+	Tabs: Main, Premium (key required), Settings/Etc
+
+	Load after stopping old scripts:
+	loadstring(game:HttpGet("https://raw.githubusercontent.com/Ernsci/test-script/main/stop_all.lua"))()
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local VIM = game:GetService("VirtualInputManager")
+
+local LP = Players.LocalPlayer
+
+-- =========================
+-- UI
+-- =========================
+local WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
+
+local Window = WindUI:CreateWindow({
+	Title = "AZ-AOTR | Test GUI",
+	Folder = "AZ-AOTR",
+	Icon = "rbxassetid://4483345998",
+	NewElements = true,
+	HideSearchBar = false,
+	OpenButton = {
+		Title = "AZ-AOTR",
+		CornerRadius = UDim.new(1, 0),
+		StrokeThickness = 2,
+		Enabled = true,
+		Draggable = true,
+		OnlyMobile = false,
+		Scale = 0.5,
+	},
+})
+
+local MainTab = Window:Tab({ Title = "Main", Icon = "sword" })
+local PremiumTab = Window:Tab({ Title = "Premium", Icon = "lock" })
+local SettingsTab = Window:Tab({ Title = "Settings", Icon = "settings" })
+
+-- =========================
+-- Shared helpers
+-- =========================
+local function now() return os.clock() end
+local function getChar() return LP and LP.Character end
+local function getRoot(c) c=c or getChar(); return c and c:FindFirstChild("HumanoidRootPart") end
+local function getHum(c) c=c or getChar(); return c and c:FindFirstChildOfClass("Humanoid") end
+local function getUI() local pg=LP and LP:FindFirstChildOfClass("PlayerGui"); return pg and (pg:FindFirstChild("Interface") or pg) end
+
+local state = {
+	running = { fastFarm=false, reload=false, retry=false, safety=false },
+	conns = {}, seenNapes = {}, collisionBackup = {},
+	lastReload=0, lastRefill=0, lastHit=0, lastScan=0, lastRemote=0, lastEscape=0, lastUnstuck=0, lastPos=nil, lastMovedAt=now(), lastNoTargetLog=0, target=nil,
+}
+
+local function log(...) print("[AZ-AOTR]", ...) end
+local function warnf(...) warn("[AZ-AOTR]", ...) end
+
+-- Remotes
+local postRemote,getRemote,resolvedAt=nil,nil,0
+local function findRemote(name)
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	for _, container in ipairs({assets and assets:FindFirstChild("Remotes"), ReplicatedStorage:FindFirstChild("Remotes")}) do
+		if container then local r=container:FindFirstChild(name); if r and (r:IsA("RemoteEvent") or r:IsA("RemoteFunction")) then return r end end
+	end
+	for _,d in ipairs(ReplicatedStorage:GetDescendants()) do if d.Name==name and (d:IsA("RemoteEvent") or d:IsA("RemoteFunction")) then return d end end
+end
+local function resolveRemotes(force)
+	if not force and postRemote and (now()-resolvedAt) < 30 then return postRemote,getRemote end
+	postRemote=findRemote("POST"); getRemote=findRemote("GET"); resolvedAt=now(); return postRemote,getRemote
+end
+local function callRemote(remote,...)
+	if not remote then return nil,false end
+	local args=table.pack(...)
+	if remote:IsA("RemoteFunction") then local ok,res=pcall(function() return remote:InvokeServer(table.unpack(args,1,args.n)) end) return res,ok end
+	local ok=pcall(function() remote:FireServer(table.unpack(args,1,args.n)) end) return nil,ok
+end
+local function post(...) local p=resolveRemotes(); return select(2,callRemote(p,...)) end
+local function get(...) local _,g=resolveRemotes(); return select(2,callRemote(g or postRemote,...)) end
+
+-- =========================
+-- Fast Farm (Ripper)
+-- =========================
+local FarmCfg = {
+	UseFakeHead = true,
+	FollowPlayerIfNoFakeHead = true,
+	PlayerOffset = Vector3.new(0,8,0),
+	NapeSize = Vector3.new(10000,10000,10000),
+	NapeTransparency = 1,
+	NapeCanCollide = false,
+	EnableRetryRemote = false,
+	EnableSkillRemotes = false,
+	RemoteInterval = 1.0,
+}
+
+local function getTitans() local t=state.cachedTitans; if t and t.Parent then return t end t=Workspace:FindFirstChild("Titans"); state.cachedTitans=t; return t end
+local function getFakeHead() local fh=state.cachedFakeHead; if fh and fh.Parent then return fh end fh=Workspace:FindFirstChild("Fake_Head"); state.cachedFakeHead=fh; return fh end
+local function targetCF()
+	if FarmCfg.UseFakeHead then local fh=getFakeHead(); if fh then if fh:IsA("BasePart") then return fh.CFrame end if fh:IsA("Model") then local ok,cf=pcall(function() return fh:GetPivot() end) if ok then return cf end end end end
+	if FarmCfg.FollowPlayerIfNoFakeHead then local r=getRoot(); if r then return r.CFrame + FarmCfg.PlayerOffset end end
+end
+local function processTitans(cf)
+	local titans=getTitans(); if not titans then return 0 end
+	local count=0
+	for _,titan in ipairs(titans:GetChildren()) do
+		local nape = state.seenNapes[titan]
+		if nape and not (nape.Parent and nape:IsDescendantOf(titan)) then nape=nil; state.seenNapes[titan]=nil end
+		if not nape then
+			local hitboxes=titan:FindFirstChild("Hitboxes"); local hit=hitboxes and hitboxes:FindFirstChild("Hit"); nape=hit and hit:FindFirstChild("Nape")
+			if nape and nape:IsA("BasePart") then state.seenNapes[titan]=nape else nape=nil end
+		end
+		if nape then
+			pcall(function()
+				if nape.Size ~= FarmCfg.NapeSize then nape.Size = FarmCfg.NapeSize end
+				if nape.CanCollide ~= FarmCfg.NapeCanCollide then nape.CanCollide = FarmCfg.NapeCanCollide end
+				if nape.Transparency ~= FarmCfg.NapeTransparency then nape.Transparency = FarmCfg.NapeTransparency end
+				nape:PivotTo(cf)
+			end)
+			count += 1
+		end
+	end
+	return count
+end
+local function farmRemotes()
+	local t=now(); if (t-state.lastRemote) < FarmCfg.RemoteInterval then return end; state.lastRemote=t
+	local g=getRemote or resolveRemotes() and select(2,resolveRemotes()); g=getRemote
+	if not g then return end
+	if FarmCfg.EnableSkillRemotes then pcall(function() g:InvokeServer("S_Skills","Usage","23") end) pcall(function() g:InvokeServer("S_Skills","Usage","14") end) end
+	if FarmCfg.EnableRetryRemote then pcall(function() g:InvokeServer("Functions","Retry","Add") end) end
+end
+
+-- =========================
+-- Reload / Refill
+-- =========================
+local ReloadCfg = { AutoReload=true, AutoRefill=true, ReloadCooldown=1.0, RefillCooldown=2.0, MoveToStation=false, UseStationReload=true, StationKeywords={"refill","supply","supplies","station","gastank","gas tank","horse","resupply","depot"}, StationPartKeywords={"refill","gastank","supplystation"} }
+local function findByBracketPath(root,path)
+	if not root then return nil end
+	local node=root; local i=1
+	while i<=#path do local c=string.sub(path,i,i)
+		if c=="." then i+=1
+		elseif c=="[" then local quote=string.sub(path,i+1,i+1); local value,nextIndex
+			if quote=='"' or quote=="'" then local close=string.find(path,quote.."]",i+2,true); if not close then return nil end; value=string.sub(path,i+2,close-1); nextIndex=close+2
+			else local close=string.find(path,"]",i+1,true); if not close then return nil end; value=string.sub(path,i+1,close-1); nextIndex=close+1 end
+			local nextNode=node:FindFirstChild(value); if not nextNode then return nil end; node=nextNode; i=nextIndex
+		else local j=i; while j<=#path do local cj=string.sub(path,j,j); if cj=="." or cj=="[" then break end; j+=1 end local seg=string.sub(path,i,j-1); if seg~="" then local nextNode=node:FindFirstChild(seg); if not nextNode then return nil end node=nextNode end i=j end
+	end
+	return node
+end
+local function getBladeSetCount()
+	local ui=getUI(); if not ui then return nil end
+	local setsLabel=findByBracketPath(ui,"HUD.Main.Top.Blades.Sets")
+	if not setsLabel then local top=findByBracketPath(ui,"HUD.Main.Top"); local sr=(top and top:FindFirstChild("Blades")) or ui:FindFirstChild("HUD") or ui; for _,d in ipairs(sr:GetDescendants()) do if d.Name=="Sets" and (d:IsA("TextLabel") or d:IsA("TextButton")) then setsLabel=d break end end end
+	local function parse(t) local a,b=string.match(t,"(%d+)%s*/%s*(%d+)"); if a then return tonumber(a),tonumber(b),t end local n=string.match(t,"(%d+)"); if n then return tonumber(n),nil,t end end
+	if setsLabel and (setsLabel:IsA("TextLabel") or setsLabel:IsA("TextButton")) then local a,b,t=parse(tostring(setsLabel.Text or "")); if a~=nil then return a,b,t end end
+	local hud=ui:FindFirstChild("HUD") or ui
+	for _,d in ipairs(hud:GetDescendants()) do if d:IsA("TextLabel") or d:IsA("TextButton") then local text=tostring(d.Text or ""); local a,b=string.match(text,"^(%d+)%s*/%s*(%d+)$"); if a and b then return tonumber(a),tonumber(b),text end end end
+end
+local function bladeParts(c) c=c or getChar(); local t={}; if not c then return t end for _,n in ipairs(c:GetDescendants()) do if n:IsA("BasePart") and string.match(n.Name,"^Blade_%d+$") then table.insert(t,n) end end return t end
+local function isBroken(c)
+	c=c or getChar(); if not c then return false,"no-char" end
+	if c:GetAttribute("BladesBroken")==true or c:GetAttribute("Broken")==true or c:GetAttribute("BladeBroken")==true then return true,"char-attr" end
+	local intact=false
+	for _,blade in ipairs(bladeParts(c)) do
+		local broken = blade:GetAttribute("Broken")==true
+		if blade.Transparency>=1 then broken=true end
+		if broken then return true,"blade:"..blade.Name end
+		intact=true
+	end
+	if intact then return false,"intact" end
+	return false,"unknown"
+end
+local function shouldAutoReload(c)
+	c=c or getChar(); local sets,maxSets,raw=getBladeSetCount(); local broken,why=isBroken(c)
+	if type(sets)=="number" then
+		if sets<=0 then return true,"refill",broken,why,sets,maxSets end
+		if (sets==1 or sets==2) and broken then return true,"reload",broken,why,sets,maxSets end
+		if type(maxSets)=="number" and sets>=maxSets then return false,"none",broken,why,sets,maxSets end
+		if broken then return true,"reload",broken,why,sets,maxSets end
+		return false,"none",broken,why,sets,maxSets
+	end
+	if broken then return true,"reload",broken,why,sets,maxSets end
+	return false,"none",broken,why,sets,maxSets
+end
+local function collectStations()
+	local stations,seen={},{}; local r=getRoot()
+	for _,obj in ipairs(Workspace:GetDescendants()) do
+		if obj:IsA("ProximityPrompt") then
+			local hay=string.lower(obj.Name.." "..tostring(obj.ActionText).." "..tostring(obj.ObjectText))
+			local match=false; for _,kw in ipairs(ReloadCfg.StationKeywords) do if string.find(hay,kw,1,true) then match=true break end end
+			if match then local parent=obj.Parent; local pos,part
+				if parent and parent:IsA("BasePart") then pos=parent.Position; part=parent elseif parent and parent:IsA("Model") then pos=parent:GetPivot().Position; part=parent.PrimaryPart or parent:FindFirstChildWhichIsA("BasePart",true) end
+				if pos then local key=tostring(part or obj)..math.floor(pos.X)..math.floor(pos.Z); if not seen[key] then seen[key]=true; table.insert(stations,{prompt=obj,part=part,position=pos,distance=r and (pos-r.Position).Magnitude or math.huge}) end end
+			end
+		end
+	end
+	return stations
+end
+local function pickStation() local s=collectStations(); if #s==0 then return nil end; local best=s[1]; for i=2,#s do if s[i].distance<best.distance then best=s[i] end end; return best end
+local function doSupplyRefill() post("S_Equipment","Refill"); post("Equipment","Refill"); post("Character","Refill"); post("Attacks","Refill") end
+local function doReloadBlade() return get("Blades","Reload") end
+local function doFullReload() local l=get("Blades","Full_Reload","Left"); local r=get("Blades","Full_Reload","Right"); return l,r end
+local function doStationReload(station)
+	if not station then return false end
+	if station.part then local ok=get("Attacks","Reload",station.part); if ok then return true end end
+	if station.prompt and station.prompt.Parent then local ok=get("Attacks","Reload",station.prompt.Parent); if ok then return true end end
+	return false
+end
+local function performReload(force)
+	if not force and (now()-state.lastReload) < ReloadCfg.ReloadCooldown then return false end
+	state.lastReload = now()
+	local station = pickStation()
+	if station and ReloadCfg.UseStationReload then pcall(function() if type(fireproximityprompt)=="function" and station.prompt then fireproximityprompt(station.prompt) end end); pcall(function() doStationReload(station) end) end
+	local gasTanks = Workspace:FindFirstChild("Unclimbable"); gasTanks = gasTanks and gasTanks:FindFirstChild("Reloads"); gasTanks = gasTanks and gasTanks:FindFirstChild("GasTanks")
+	if gasTanks then local refillPart=gasTanks:FindFirstChild("Refill") or gasTanks:FindFirstChildWhichIsA("BasePart"); if refillPart then pcall(function() get("Attacks","Reload",refillPart) end) end end
+	local sets,maxSets = getBladeSetCount()
+	if type(sets)=="number" and sets<=0 then
+		pcall(doSupplyRefill); local l,r=doFullReload(); state.lastReload = now()+2.5
+		log("refill 0/3", "left=",tostring(l),"right=",tostring(r),"sets=",tostring(sets).."/"..tostring(maxSets))
+		return true
+	end
+	local ok=doReloadBlade(); log("reload 1/3-2/3",tostring(ok),"sets=",tostring(sets).."/"..tostring(maxSets)); return ok
+end
+
+-- =========================
+-- Retry / Mission
+-- =========================
+local RetryCfg = { Enabled=false, RetryDelay=1.0, RetryCooldown=3.0, UseRetryRemote=false }
+local lastRewardsVisible=false; local lastRetry=0
+local function rewardsVisible()
+	local ui=getUI(); if not ui then return false end
+	local r = ui:FindFirstChild("Rewards")
+	return r and r:IsA("GuiObject") and r.Visible == true
+end
+local function findRetryButton()
+	local ui=getUI(); if not ui then return nil end
+	local btn = ui:FindFirstChild("Rewards",true)
+	if btn then
+		local p = ui:FindFirstChild("Rewards")
+		local b = p and p:FindFirstChild("Main") and p.Main:FindFirstChild("Info") and p.Main.Info:FindFirstChild("Main") and p.Main.Info.Main:FindFirstChild("Buttons") and p.Main.Info.Main.Buttons:FindFirstChild("Retry")
+		if b then return b end
+	end
+	local rewards = ui:FindFirstChild("Rewards", true)
+	if not rewards then return nil end
+	for _,d in ipairs(rewards:GetDescendants()) do if d:IsA("GuiButton") then local n=string.lower(d.Name); local t=""; pcall(function() t=string.lower(d.Text) end) if string.find(n,"retry",1,true) or string.find(t,"retry",1,true) then return d end end end
+end
+local function clickGui(obj)
+	if not obj then return false end
+	pcall(function() if typeof(firesignal)=="function" then if obj.Activated then firesignal(obj.Activated) end if obj.MouseButton1Click then firesignal(obj.MouseButton1Click) end end end)
+	pcall(function() if obj:IsA("GuiButton") then local abs=obj.AbsolutePosition; local size=obj.AbsoluteSize; VIM:SendMouseButtonEvent(abs.X+size.X/2,abs.Y+size.Y/2,0,true,game,0); task.wait(0.03); VIM:SendMouseButtonEvent(abs.X+size.X/2,abs.Y+size.Y/2,0,false,game,0) end end)
+	return true
+end
+local function doRetry()
+	if (now()-lastRetry) < RetryCfg.RetryCooldown then return end
+	lastRetry=now()
+	local btn=findRetryButton(); if btn then clickGui(btn); log("retry clicked") else log("retry button not found") end
+	if RetryCfg.UseRetryRemote then resolveRemotes(); callRemote(getRemote or postRemote, "Functions","Retry","Add") end
+end
+
+-- =========================
+-- Safety
+-- =========================
+local SafetyCfg = { AntiAFK=true, AntiGrab=false, AutoUnstuck=false, StuckSeconds=4, StuckMoveDistance=2.5, UnstuckCooldown=5, UnstuckHeight=120 }
+local function isGrabbed()
+	local c=getChar(); local h=getHum(c); local r=getRoot(c); if not c or not h or not r then return false,"no-char" end
+	local titans=Workspace:FindFirstChild("Titans")
+	for _,d in ipairs(r:GetChildren()) do
+		if d:IsA("WeldConstraint") or d:IsA("Weld") then
+			local other=(d.Part0==r and d.Part1) or (d.Part1==r and d.Part0) or nil
+			if other and titans and other:IsDescendantOf(titans) then return true,"weld-to-titan" end
+			local n=string.lower(d.Name); if string.find(n,"grab",1,true) then return true,"grab-weld" end
+		end
+	end
+	if h.Sit==true and h:GetState()==Enum.HumanoidStateType.Physics then return true,"sit-physics" end
+	return false,"none"
+end
+local function breakGrabConstraints()
+	local c=getChar(); local r=getRoot(c); if not c or not r then return 0 end
+	local titans=Workspace:FindFirstChild("Titans"); local removed=0
+	for _,d in ipairs(c:GetDescendants()) do
+		if d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") then
+			local should=false; local n=string.lower(d.Name); if string.find(n,"grab",1,true) then should=true end
+			if not should and (d:IsA("WeldConstraint") or d:IsA("Weld")) then local other=((d.Part0==r and d.Part1) or (d.Part1==r and d.Part0) or nil); if other and titans and other:IsDescendantOf(titans) then should=true end end
+			if should then pcall(function() d:Destroy() end) removed+=1 end
+		end
+	end
+	return removed
+end
+local function doEscape(reason)
+	if (now()-state.lastEscape) < 0.75 then return end; state.lastEscape=now()
+	local c=getChar(); local h=getHum(c); local r=getRoot(c); if not c or not h or not r then return end
+	pcall(function() h.Sit=false; h.Jump=true; h:ChangeState(Enum.HumanoidStateType.Jumping) end)
+	breakGrabConstraints()
+	pcall(function() r.CFrame=r.CFrame+Vector3.new(0,8,0); r.AssemblyLinearVelocity=Vector3.new(0,60,0) end)
+	log("escape", tostring(reason))
+end
+local function doUnstuck(reason)
+	if (now()-state.lastUnstuck) < SafetyCfg.UnstuckCooldown then return end; state.lastUnstuck=now()
+	local r=getRoot(); local h=getHum(); if not r then return end
+	pcall(function() r.CFrame=r.CFrame+Vector3.new(0,SafetyCfg.UnstuckHeight,0); r.AssemblyLinearVelocity=Vector3.zero end)
+	pcall(function() if h then h.Sit=false; h.PlatformStand=false; h:ChangeState(Enum.HumanoidStateType.GettingUp) end end)
+	log("unstuck", tostring(reason))
+end
+
+local antiAfkConn
+local function setupAntiAfk()
+	if antiAfkConn then antiAfkConn:Disconnect(); antiAfkConn=nil end
+	if not SafetyCfg.AntiAFK or not LP then return end
+	antiAfkConn = LP.Idled:Connect(function()
+		pcall(function() local vu=game:GetService("VirtualUser"); vu:Button2Down(Vector2.new(0,0), Workspace.CurrentCamera.CFrame); task.wait(0.05); vu:Button2Up(Vector2.new(0,0), Workspace.CurrentCamera.CFrame) end)
+	end)
+end
+
+-- =========================
+-- Main loop
+-- =========================
+setupAntiAfk()
+resolveRemotes(true)
+
+if _G.__AOTR_GUI_RUNNING then
+	log("GUI already running - stopping old instance flag; reload after stop_all if needed")
+end
+
+local function cleanupFarmNapes()
+	table.clear(state.seenNapes)
+	state.cachedTitans=nil; state.cachedFakeHead=nil
+end
+
+_G.__AOTR_GUI_RUNNING = true
+_G.AOTR_GUI_Stop = function()
+	_G.__AOTR_GUI_RUNNING = false
+	state.running.fastFarm=false; state.running.reload=false; state.running.retry=false
+	SafetyCfg.AntiGrab=false; SafetyCfg.AutoUnstuck=false
+	cleanupFarmNapes()
+	log("GUI stopped")
+end
+
+task.spawn(function()
+	while _G.__AOTR_GUI_RUNNING do
+		local ok,err = pcall(function()
+			-- Fast farm
+			if state.running.fastFarm then
+				local cf = targetCF()
+				if cf then processTitans(cf); farmRemotes() end
+			end
+
+			-- Reload/refill
+			if state.running.reload then
+				if ReloadCfg.AutoRefill and (now()-state.lastRefill) >= ReloadCfg.RefillCooldown then state.lastRefill=now(); pcall(doSupplyRefill) end
+				if ReloadCfg.AutoReload then
+					local should,mode,broken,why,sets,maxSets = shouldAutoReload()
+					if should then log("auto",mode,"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why)); performReload(false) end
+				end
+			end
+
+			-- Retry
+			if state.running.retry then
+				local visible = rewardsVisible()
+				if visible and not lastRewardsVisible then task.wait(RetryCfg.RetryDelay); doRetry() end
+				lastRewardsVisible = visible
+			end
+
+			-- Safety
+			local h=getHum(); local r=getRoot()
+			if SafetyCfg.AntiGrab then local grabbed,reason=isGrabbed(); if grabbed then doEscape(reason) end end
+			if SafetyCfg.AutoUnstuck and r and h and h.Health>0 then
+				local pos=r.Position
+				if not state.lastPos then state.lastPos=pos; state.lastMovedAt=now()
+				else local moved=(pos-state.lastPos).Magnitude; if moved>=SafetyCfg.StuckMoveDistance then state.lastPos=pos; state.lastMovedAt=now() elseif (now()-state.lastMovedAt)>=SafetyCfg.StuckSeconds then doUnstuck("no-movement"); state.lastPos=r.Position; state.lastMovedAt=now() end end
+			end
+		end)
+		if not ok then warnf(err) end
+		task.wait(0.1)
+	end
+end)
+
+-- =========================
+-- UI wiring (WindUI)
+-- =========================
+local PREMIUM_KEY = "AZ-AOTR-PREMIUM" -- change this
+local premiumUnlocked = false
+
+local MainSection = MainTab:Section({ Title = "Fast Farm (Ripper)", Opened = true })
+MainSection:Toggle({
+	Title = "Enable Fast Farm",
+	Desc = "Move titan napes to target (Fake_Head / above player)",
+	Default = false,
+	Callback = function(v)
+		state.running.fastFarm = v
+		if not v then cleanupFarmNapes() end
+		log("Fast Farm:", v)
+	end
+})
+MainSection:Toggle({
+	Title = "Use Fake_Head",
+	Desc = "Use Workspace.Fake_Head when available",
+	Default = true,
+	Callback = function(v) FarmCfg.UseFakeHead = v end
+})
+MainSection:Toggle({
+	Title = "Fallback Above Player",
+	Desc = "If no Fake_Head, move napes above your character",
+	Default = true,
+	Callback = function(v) FarmCfg.FollowPlayerIfNoFakeHead = v end
+})
+MainSection:Slider({
+	Title = "Nape Size",
+	Desc = "Hitbox size (applied to nape)",
+	Value = { Min = 100, Max = 10000, Default = 10000 },
+	Callback = function(v)
+		local n = tonumber(v) or 10000
+		FarmCfg.NapeSize = Vector3.new(n,n,n)
+	end
+})
+
+local ReloadSection = MainTab:Section({ Title = "Auto Reload / Refill", Opened = true })
+ReloadSection:Toggle({
+	Title = "Enable Auto Reload/Refill",
+	Desc = "0/3 refill, 1/3-2/3 reload (when broken)",
+	Default = false,
+	Callback = function(v) state.running.reload = v; log("Auto Reload:", v) end
+})
+ReloadSection:Toggle({
+	Title = "Auto Refill Supplies",
+	Desc = "Periodically send refill remotes",
+	Default = true,
+	Callback = function(v) ReloadCfg.AutoRefill = v end
+})
+ReloadSection:Button({
+	Title = "Reload Now",
+	Desc = "Force one reload/refill attempt",
+	Callback = function() performReload(true) end
+})
+
+-- Premium tab (locked)
+local PremiumLock = PremiumTab:Section({ Title = "Premium Key", Opened = true })
+PremiumLock:Paragraph({
+	Title = "Locked",
+	Desc = "Enter key to unlock Premium features."
+})
+
+local keyValue = ""
+PremiumLock:Input({
+	Title = "Key",
+	Desc = "Enter premium key",
+	Placeholder = "key...",
+	Callback = function(v) keyValue = tostring(v or "") end
+})
+PremiumLock:Button({
+	Title = "Unlock Premium",
+	Callback = function()
+		if keyValue == PREMIUM_KEY then
+			premiumUnlocked = true
+			log("Premium unlocked")
+			WindUI:Notify({ Title = "AZ-AOTR", Content = "Premium unlocked", Duration = 3 })
+		else
+			WindUI:Notify({ Title = "AZ-AOTR", Content = "Wrong key", Duration = 3 })
+		end
+	end
+})
+
+local PremiumSection = PremiumTab:Section({ Title = "Premium Features", Opened = true })
+PremiumSection:Toggle({
+	Title = "Auto Retry (Mission End)",
+	Desc = "Detect Rewards screen and click Retry",
+	Default = false,
+	Callback = function(v)
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		state.running.retry = v; RetryCfg.Enabled = v
+	end
+})
+PremiumSection:Toggle({
+	Title = "Anti-Grab / Escape",
+	Desc = "Attempts to break titan grab welds",
+	Default = false,
+	Callback = function(v)
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		SafetyCfg.AntiGrab = v
+	end
+})
+PremiumSection:Toggle({
+	Title = "Auto Unstuck",
+	Desc = "Teleports up if stuck for a few seconds",
+	Default = false,
+	Callback = function(v)
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		SafetyCfg.AutoUnstuck = v
+	end
+})
+PremiumSection:Button({
+	Title = "Escape Now",
+	Callback = function()
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		doEscape("manual")
+	end
+})
+PremiumSection:Button({
+	Title = "Unstuck Now",
+	Callback = function()
+		if not premiumUnlocked then WindUI:Notify({Title="AZ-AOTR",Content="Premium key required",Duration=3}) return end
+		doUnstuck("manual")
+	end
+})
+
+-- Settings / etc
+local SettingsSection = SettingsTab:Section({ Title = "Settings / Etc", Opened = true })
+SettingsSection:Toggle({
+	Title = "Anti-AFK",
+	Default = true,
+	Callback = function(v) SafetyCfg.AntiAFK = v; if v then setupAntiAfk() end end
+})
+SettingsSection:Button({
+	Title = "Stop All / Cleanup",
+	Desc = "Stops farm, reload, retry and cleans napes cache",
+	Callback = function()
+		state.running.fastFarm=false; state.running.reload=false; state.running.retry=false
+		SafetyCfg.AntiGrab=false; SafetyCfg.AutoUnstuck=false
+		cleanupFarmNapes()
+		log("Stopped all")
+	end
+})
+SettingsSection:Button({
+	Title = "Destroy UI",
+	Callback = function()
+		if type(_G.AOTR_GUI_Stop) == "function" then pcall(_G.AOTR_GUI_Stop) end
+		pcall(function() WindUI:Destroy() end)
+	end
+})
+
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded", Duration = 4 })
+log("GUI loaded")

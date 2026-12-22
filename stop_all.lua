@@ -46,6 +46,10 @@ safe("AOTR_SAFETY=false", function() _G.AOTR_SAFETY = false end)
 safe("AOTR_ANTIGRAB=false", function() _G.AOTR_ANTIGRAB = false end)
 safe("__AOTR_SAFETY_RUNNING=false", function() _G.__AOTR_SAFETY_RUNNING = false end)
 
+-- GUI
+safe("AOTR_GUI_Stop()", function() if type(_G.AOTR_GUI_Stop) == "function" then _G.AOTR_GUI_Stop() end end)
+safe("__AOTR_GUI_RUNNING=false", function() _G.__AOTR_GUI_RUNNING = false end)
+
 -- Cleanup movers
 safe("cleanup movers", function()
 	local Players = game:GetService("Players")

@@ -82,6 +82,94 @@ local function post(...) local p=resolveRemotes(); return select(2,callRemote(p,
 local function get(...) local _,g=resolveRemotes(); return select(2,callRemote(g or postRemote,...)) end
 
 -- =========================
+-- Tween Farm
+-- =========================
+local TweenCfg = {
+	HeightAboveNape = 45,
+	TweenStyle = "Slow", -- Slow/Fast
+	TweenSpeedSlow = 70,
+	TweenSpeedFast = 180,
+	NoClip = true,
+	AttackMode = "All",
+	HitCooldown = 0.45,
+	HitDistance = 160,
+	DamageFactor = 1.0,
+	UseM1Click = true,
+}
+local tweenState = { target=nil, lastScan=0, lastHit=0, lastNoTargetLog=0, collisionBackup=_G.__AOTR_TWEEN_COLLISION_BACKUP or {} }
+_G.__AOTR_TWEEN_COLLISION_BACKUP = tweenState.collisionBackup
+
+local function restoreCollisions() for part,can in pairs(tweenState.collisionBackup) do if part and part.Parent then pcall(function() part.CanCollide=can end) end end table.clear(tweenState.collisionBackup) end
+local function disableCollisions(c) c=c or getChar(); if not c then return end for _,part in ipairs(c:GetDescendants()) do if part:IsA("BasePart") then if tweenState.collisionBackup[part]==nil then tweenState.collisionBackup[part]=part.CanCollide==true end pcall(function() part.CanCollide=false end) end end end
+local function cleanupTweenFarm() restoreCollisions(); tweenState.target=nil end
+
+local function findNape(model)
+	if not model or not model.Parent then return nil end
+	local hitboxes=model:FindFirstChild("Hitboxes")
+	if hitboxes then local hit=hitboxes:FindFirstChild("Hit"); local n=(hit and hit:FindFirstChild("Nape")) or hitboxes:FindFirstChild("Nape"); if n and n:IsA("BasePart") then return n end end
+	local n=model:FindFirstChild("Nape", true); if n and n:IsA("BasePart") then return n end
+	return nil
+end
+local function titanAlive(model,nape)
+	if not model or not model.Parent then return false end
+	if nape and (not nape.Parent or not nape:IsDescendantOf(model)) then return false end
+	local h=model:FindFirstChildOfClass("Humanoid"); if h and h.Health<=0 then return false end
+	return true
+end
+local function collectTitans()
+	local models,seen={},{}
+	local function addFolder(folder) if not folder then return end for _,child in ipairs(folder:GetChildren()) do if child:IsA("Model") and not seen[child] then seen[child]=true table.insert(models,child) end end end
+	addFolder(Workspace:FindFirstChild("Titans"))
+	return models
+end
+local function pickTarget()
+	local r=getRoot(); local best,bestDist=nil,math.huge
+	for _,m in ipairs(collectTitans()) do local n=findNape(m); if n and titanAlive(m,n) then local d=r and (n.Position-r.Position).Magnitude or 0; if d<bestDist then bestDist=d; best={model=m,nape=n,dist=d} end end end
+	return best
+end
+local function getTweenSpeed() return TweenCfg.TweenStyle=="Fast" and TweenCfg.TweenSpeedFast or TweenCfg.TweenSpeedSlow end
+local function moveAboveNape(target,dt)
+	local c=getChar(); local r=getRoot(c); local h=getHum(c)
+	if not c or not r or not h or h.Health<=0 or not target or not target.nape or not target.nape.Parent then return false end
+	local napePos=target.nape.Position
+	local desired=napePos+Vector3.new(0,TweenCfg.HeightAboveNape,0)
+	local speed=getTweenSpeed()
+	local delta=desired-r.Position; local dist=delta.Magnitude
+	local step=math.min(dist, speed*math.clamp(dt or 0.03,0.01,0.05))
+	if dist>0.25 then
+		local nextPos=r.Position+(delta.Unit*step)
+		r.CFrame=r.CFrame:Lerp(CFrame.lookAt(nextPos,napePos), math.clamp((dt or 0.03)*10,0,1))
+	else
+		r.CFrame=r.CFrame:Lerp(CFrame.lookAt(desired,napePos), math.clamp((dt or 0.03)*10,0,1))
+	end
+	r.AssemblyLinearVelocity=Vector3.zero
+	if TweenCfg.NoClip then disableCollisions(c) end
+	return true
+end
+local function simulateM1Click()
+	local vim=game:GetService("VirtualInputManager")
+	local c=getChar(); local tool=c and c:FindFirstChildOfClass("Tool")
+	if tool then pcall(function() tool:Activate() end) end
+	pcall(function() vim:SendMouseButtonEvent(0,0,0,true,game,0); task.wait(0.03); vim:SendMouseButtonEvent(0,0,0,false,game,0) end)
+end
+local function doHit(nape)
+	resolveRemotes(); local mode=TweenCfg.AttackMode; local did=false
+	local function doRegister()
+		if not (nape and nape.Parent) then return false end
+		post("Attacks","Slash",true)
+		local factor=math.clamp(tonumber(TweenCfg.DamageFactor) or 1,0.1,1)
+		local ok=post("Hitboxes","Register",nape,factor)
+		post("Attacks","Slash",false)
+		return ok ~= false
+	end
+	if mode=="M1" or mode=="Both" or mode=="All" then did = post("Attacks","M1") or did end
+	if mode=="SlashRelease" or mode=="Both" or mode=="All" then did = post("Attacks","Slash_Release") or did end
+	if mode=="Register" or mode=="All" then did = doRegister() or did end
+	if TweenCfg.UseM1Click then pcall(simulateM1Click); did=true end
+	return did
+end
+
+-- =========================
 -- Fast Farm (Ripper)
 -- =========================
 local FarmCfg = {
@@ -331,19 +419,55 @@ end
 _G.__AOTR_GUI_RUNNING = true
 _G.AOTR_GUI_Stop = function()
 	_G.__AOTR_GUI_RUNNING = false
-	state.running.fastFarm=false; state.running.reload=false; state.running.retry=false
+	state.running.fastFarm=false; state.running.reload=false; state.running.retry=false; state.running.tweenFarm=false
 	SafetyCfg.AntiGrab=false; SafetyCfg.AutoUnstuck=false
-	cleanupFarmNapes()
+	cleanupFarmNapes(); cleanupTweenFarm()
 	log("GUI stopped")
 end
 
 task.spawn(function()
+	local last=now()
 	while _G.__AOTR_GUI_RUNNING do
+		local dt = now()-last; last=now()
 		local ok,err = pcall(function()
 			-- Fast farm
 			if state.running.fastFarm then
 				local cf = targetCF()
 				if cf then processTitans(cf); farmRemotes() end
+			end
+
+			-- Tween farm
+			if state.running.tweenFarm then
+				local c=getChar(); local r=getRoot(c); local h=getHum(c)
+				if c and r and h and h.Health>0 then
+					if (now()-tweenState.lastScan) >= 0.2 or not tweenState.target or not tweenState.target.model or not tweenState.target.model.Parent or not titanAlive(tweenState.target.model, tweenState.target.nape) then
+						tweenState.lastScan = now()
+						local nt = pickTarget()
+						if nt then
+							if not tweenState.target or tweenState.target.model ~= nt.model then log("tween target:", nt.model.Name) end
+							tweenState.target = nt
+						else
+							if (now()-tweenState.lastNoTargetLog)>3 then log("tween: no titan target found"); tweenState.lastNoTargetLog=now() end
+							tweenState.target=nil
+						end
+					elseif not tweenState.target.nape or not tweenState.target.nape.Parent then
+						tweenState.target.nape = findNape(tweenState.target.model)
+					end
+					local target=tweenState.target
+					if target and target.nape and target.nape.Parent then
+						moveAboveNape(target, dt)
+						local dist=(target.nape.Position-r.Position).Magnitude
+						if dist <= TweenCfg.HitDistance and (now()-tweenState.lastHit) >= TweenCfg.HitCooldown then
+							tweenState.lastHit=now()
+							local did=doHit(target.nape)
+							log("tween hit", tostring(did), "dist=", string.format("%.1f",dist), "target=", target.model.Name)
+						end
+					end
+				else
+					cleanupTweenFarm()
+				end
+			else
+				if next(tweenState.collisionBackup) ~= nil then cleanupTweenFarm() end
 			end
 
 			-- Reload/refill
@@ -372,7 +496,7 @@ task.spawn(function()
 			end
 		end)
 		if not ok then warnf(err) end
-		task.wait(0.1)
+		task.wait(0.03)
 	end
 end)
 
@@ -381,6 +505,40 @@ end)
 -- =========================
 local PREMIUM_KEY = "AZ-AOTR-PREMIUM" -- change this
 local premiumUnlocked = false
+
+local TweenSection = MainTab:Section({ Title = "Tween Farm", Opened = true })
+TweenSection:Toggle({
+	Title = "Enable Tween Farm",
+	Desc = "Tween above nearest titan nape and auto hit",
+	Default = false,
+	Callback = function(v)
+		state.running.tweenFarm = v
+		if not v then cleanupTweenFarm() end
+		log("Tween Farm:", v)
+	end
+})
+TweenSection:Dropdown({
+	Title = "Tween Style",
+	Desc = "Slow-smooth or Fast-smooth",
+	Values = { "Slow", "Fast" },
+	Value = "Slow",
+	Callback = function(v)
+		local val = v
+		if type(v) == "table" then val = v[1] or v.Value or "Slow" end
+		TweenCfg.TweenStyle = tostring(val)
+		_G.AOTR_TWEEN_STYLE = TweenCfg.TweenStyle
+	end
+})
+TweenSection:Slider({
+	Title = "Height Above Nape",
+	Value = { Min = 10, Max = 120, Default = 45 },
+	Callback = function(v) TweenCfg.HeightAboveNape = tonumber(v) or 45 end
+})
+TweenSection:Toggle({
+	Title = "Noclip",
+	Default = true,
+	Callback = function(v) TweenCfg.NoClip = v; if not v then restoreCollisions() end end
+})
 
 local ReloadSection = MainTab:Section({ Title = "Auto Reload / Refill", Opened = true })
 ReloadSection:Toggle({
@@ -516,9 +674,9 @@ SettingsSection:Button({
 	Title = "Stop All / Cleanup",
 	Desc = "Stops farm, reload, retry and cleans napes cache",
 	Callback = function()
-		state.running.fastFarm=false; state.running.reload=false; state.running.retry=false
+		state.running.fastFarm=false; state.running.reload=false; state.running.retry=false; state.running.tweenFarm=false
 		SafetyCfg.AntiGrab=false; SafetyCfg.AutoUnstuck=false
-		cleanupFarmNapes()
+		cleanupFarmNapes(); cleanupTweenFarm()
 		log("Stopped all")
 	end
 })

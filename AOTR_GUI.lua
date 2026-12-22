@@ -55,6 +55,11 @@ local state = {
 }
 
 local WebhookCfg = { Enabled=false, URL="" }
+local LogBuffer = {}
+local function pushLog(line)
+	LogBuffer[#LogBuffer+1] = os.date("%H:%M:%S") .. " " .. tostring(line)
+	if #LogBuffer > 300 then table.remove(LogBuffer, 1) end
+end
 local function httpPost(url, body)
 	local req = (syn and syn.request) or (http and http.request) or http_request or request
 	if not req then return false, "no-http-request" end
@@ -73,15 +78,19 @@ local function log(...)
 	local parts={}
 	for i=1,select("#",...) do parts[#parts+1]=tostring(select(i,...)) end
 	local msg=table.concat(parts," ")
+	local line="[AZ-AOTR] "..msg
+	pushLog(line)
 	print("[AZ-AOTR]", msg)
-	pcall(sendWebhook, "[AZ-AOTR] "..msg)
+	pcall(sendWebhook, line)
 end
 local function warnf(...)
 	local parts={}
 	for i=1,select("#",...) do parts[#parts+1]=tostring(select(i,...)) end
 	local msg=table.concat(parts," ")
+	local line="[AZ-AOTR][WARN] "..msg
+	pushLog(line)
 	warn("[AZ-AOTR]", msg)
-	pcall(sendWebhook, "[AZ-AOTR][WARN] "..msg)
+	pcall(sendWebhook, line)
 end
 
 -- Remotes
@@ -1114,6 +1123,25 @@ WebhookSection:Toggle({
 WebhookSection:Button({
 	Title = "Test Webhook",
 	Callback = function() sendWebhook("[AZ-AOTR] webhook test") end
+})
+WebhookSection:Button({
+	Title = "Copy Logs",
+	Desc = "Copies recent logs to clipboard (setclipboard)",
+	Callback = function()
+		local text = table.concat(LogBuffer, "\n")
+		if text == "" then text = "[AZ-AOTR] no logs yet" end
+		local clip = setclipboard or toclipboard
+		if clip then
+			pcall(clip, text)
+			WindUI:Notify({Title="AZ-AOTR",Content="Logs copied to clipboard",Duration=3})
+		else
+			WindUI:Notify({Title="AZ-AOTR",Content="No clipboard function found",Duration=3})
+		end
+	end
+})
+WebhookSection:Button({
+	Title = "Clear Logs",
+	Callback = function() table.clear(LogBuffer); WindUI:Notify({Title="AZ-AOTR",Content="Logs cleared",Duration=2}) end
 })
 
 local ConfigSection = SettingsTab:Section({ Title = "Config / Controls", Opened = true })

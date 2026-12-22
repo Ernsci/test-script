@@ -120,65 +120,125 @@ local function get(...) local _,g=resolveRemotes(); return select(2,callRemote(g
 -- =========================
 local TweenCfg = {
 	HeightAboveNape = 45,
-	TweenStyle = "Slow", -- Slow/Fast
+	BackOffset = 0, -- positive = behind nape (relative to nape look)
+	TweenStyle = "Slow", -- VerySlow/Slow/Medium/Fast
+	TweenSpeedVerySlow = 45,
 	TweenSpeedSlow = 70,
+	TweenSpeedMedium = 120,
 	TweenSpeedFast = 180,
 	NoClip = true,
 	AttackMode = "All",
-	HitCooldown = 0.45,
-	HitDistance = 160,
+	HitCooldown = 0.35,
+	HitDistance = 140,
 	DamageFactor = 1.0,
 	UseM1Click = true,
+	RetargetSeconds = 0.15,
+	AutoUnstuck = true,
+	StuckSeconds = 1.25,
+	StuckMoveDistance = 2,
 }
-local tweenState = { target=nil, lastScan=0, lastHit=0, lastNoTargetLog=0, collisionBackup=_G.__AOTR_TWEEN_COLLISION_BACKUP or {} }
+local tweenState = { target=nil, lastScan=0, lastHit=0, lastNoTargetLog=0, lastPos=nil, lastMovedAt=now(), collisionBackup=_G.__AOTR_TWEEN_COLLISION_BACKUP or {} }
 _G.__AOTR_TWEEN_COLLISION_BACKUP = tweenState.collisionBackup
 
 local function restoreCollisions() for part,can in pairs(tweenState.collisionBackup) do if part and part.Parent then pcall(function() part.CanCollide=can end) end end table.clear(tweenState.collisionBackup) end
 local function disableCollisions(c) c=c or getChar(); if not c then return end for _,part in ipairs(c:GetDescendants()) do if part:IsA("BasePart") then if tweenState.collisionBackup[part]==nil then tweenState.collisionBackup[part]=part.CanCollide==true end pcall(function() part.CanCollide=false end) end end end
-local function cleanupTweenFarm() restoreCollisions(); tweenState.target=nil end
+local function cleanupTweenFarm() restoreCollisions(); tweenState.target=nil; tweenState.lastPos=nil; tweenState.lastMovedAt=now() end
 
 local function findNape(model)
 	if not model or not model.Parent then return nil end
 	local hitboxes=model:FindFirstChild("Hitboxes")
-	if hitboxes then local hit=hitboxes:FindFirstChild("Hit"); local n=(hit and hit:FindFirstChild("Nape")) or hitboxes:FindFirstChild("Nape"); if n and n:IsA("BasePart") then return n end end
-	local n=model:FindFirstChild("Nape", true); if n and n:IsA("BasePart") then return n end
+	if hitboxes then
+		local hit=hitboxes:FindFirstChild("Hit")
+		local n=(hit and hit:FindFirstChild("Nape")) or hitboxes:FindFirstChild("Nape")
+		if n and n:IsA("BasePart") then return n end
+	end
+	local n=model:FindFirstChild("Nape", true)
+	if n and n:IsA("BasePart") then return n end
 	return nil
 end
 local function titanAlive(model,nape)
 	if not model or not model.Parent then return false end
 	if nape and (not nape.Parent or not nape:IsDescendantOf(model)) then return false end
-	local h=model:FindFirstChildOfClass("Humanoid"); if h and h.Health<=0 then return false end
+	local h=model:FindFirstChildOfClass("Humanoid")
+	if h and h.Health<=0 then return false end
 	return true
 end
 local function collectTitans()
 	local models,seen={},{}
-	local function addFolder(folder) if not folder then return end for _,child in ipairs(folder:GetChildren()) do if child:IsA("Model") and not seen[child] then seen[child]=true table.insert(models,child) end end end
+	local function addFolder(folder)
+		if not folder then return end
+		for _,child in ipairs(folder:GetChildren()) do
+			if child:IsA("Model") and not seen[child] then
+				seen[child]=true
+				table.insert(models,child)
+			end
+		end
+	end
 	addFolder(Workspace:FindFirstChild("Titans"))
 	return models
 end
 local function pickTarget()
 	local r=getRoot(); local best,bestDist=nil,math.huge
-	for _,m in ipairs(collectTitans()) do local n=findNape(m); if n and titanAlive(m,n) then local d=r and (n.Position-r.Position).Magnitude or 0; if d<bestDist then bestDist=d; best={model=m,nape=n,dist=d} end end end
+	for _,m in ipairs(collectTitans()) do
+		local n=findNape(m)
+		if n and titanAlive(m,n) then
+			local d=r and (n.Position-r.Position).Magnitude or math.huge
+			if d < bestDist then bestDist=d; best={model=m,nape=n,dist=d} end
+		end
+	end
 	return best
 end
-local function getTweenSpeed() return TweenCfg.TweenStyle=="Fast" and TweenCfg.TweenSpeedFast or TweenCfg.TweenSpeedSlow end
+local function getTweenSpeed()
+	local style = tostring(TweenCfg.TweenStyle or "Slow")
+	if style == "VerySlow" then return TweenCfg.TweenSpeedVerySlow end
+	if style == "Medium" then return TweenCfg.TweenSpeedMedium end
+	if style == "Fast" then return TweenCfg.TweenSpeedFast end
+	return TweenCfg.TweenSpeedSlow
+end
+local function desiredNapeCFrame(nape)
+	local napePos = nape.Position
+	local back = tonumber(TweenCfg.BackOffset) or 0
+	local offset = Vector3.new(0, tonumber(TweenCfg.HeightAboveNape) or 45, 0)
+	if back ~= 0 then
+		-- behind nape relative to nape facing direction
+		offset += (-nape.CFrame.LookVector * back)
+	end
+	local desired = napePos + offset
+	return desired, napePos
+end
 local function moveAboveNape(target,dt)
 	local c=getChar(); local r=getRoot(c); local h=getHum(c)
 	if not c or not r or not h or h.Health<=0 or not target or not target.nape or not target.nape.Parent then return false end
-	local napePos=target.nape.Position
-	local desired=napePos+Vector3.new(0,TweenCfg.HeightAboveNape,0)
+	local desired,napePos = desiredNapeCFrame(target.nape)
 	local speed=getTweenSpeed()
-	local delta=desired-r.Position; local dist=delta.Magnitude
-	local step=math.min(dist, speed*math.clamp(dt or 0.03,0.01,0.05))
-	if dist>0.25 then
-		local nextPos=r.Position+(delta.Unit*step)
-		r.CFrame=r.CFrame:Lerp(CFrame.lookAt(nextPos,napePos), math.clamp((dt or 0.03)*10,0,1))
-	else
-		r.CFrame=r.CFrame:Lerp(CFrame.lookAt(desired,napePos), math.clamp((dt or 0.03)*10,0,1))
-	end
-	r.AssemblyLinearVelocity=Vector3.zero
+	local delta=desired-r.Position
+	local dist=delta.Magnitude
+	local dtt = math.clamp(dt or 0.03, 0.01, 0.08)
+	local alpha = math.clamp(dtt * (speed / math.max(dist, 12)), 0.02, 0.35)
+	-- smoother: lerp towards goal, then face nape
+	local nextPos = (dist > 0.15) and r.Position:Lerp(desired, alpha) or desired
+	local lookAt = CFrame.lookAt(nextPos, napePos)
+	r.CFrame = r.CFrame:Lerp(lookAt, math.clamp(dtt * 8, 0.05, 0.45))
+	r.AssemblyLinearVelocity = Vector3.zero
+	r.AssemblyAngularVelocity = Vector3.zero
 	if TweenCfg.NoClip then disableCollisions(c) end
-	return true
+
+	-- tween-side unstuck (light)
+	if TweenCfg.AutoUnstuck then
+		local pos = r.Position
+		if not tweenState.lastPos then tweenState.lastPos=pos; tweenState.lastMovedAt=now()
+		else
+			local moved=(pos-tweenState.lastPos).Magnitude
+			if moved >= (tonumber(TweenCfg.StuckMoveDistance) or 2) then
+				tweenState.lastPos=pos; tweenState.lastMovedAt=now()
+			elseif (now()-(tweenState.lastMovedAt or now())) >= (tonumber(TweenCfg.StuckSeconds) or 1.25) then
+				pcall(function() r.CFrame = r.CFrame + Vector3.new(0,25,0); r.AssemblyLinearVelocity=Vector3.zero end)
+				tweenState.lastPos=r.Position; tweenState.lastMovedAt=now()
+				log("tween unstuck")
+			end
+		end
+	end
+	return true, dist
 end
 local function simulateM1Click()
 	local c=getChar(); local tool=c and c:FindFirstChildOfClass("Tool")
@@ -200,9 +260,17 @@ local function doHit(nape)
 		post("Attacks","Slash",false)
 		return ok ~= false
 	end
-	if mode=="M1" or mode=="Both" or mode=="All" then did = post("Attacks","M1") or did end
-	if mode=="SlashRelease" or mode=="Both" or mode=="All" then did = post("Attacks","Slash_Release") or did end
-	if mode=="Register" or mode=="All" then did = doRegister() or did end
+	-- fewer redundant calls for reliability
+	if mode=="M1" then did = post("Attacks","M1") or did
+	elseif mode=="SlashRelease" then did = post("Attacks","Slash_Release") or did
+	elseif mode=="Register" then did = doRegister() or did
+	elseif mode=="Both" then
+		did = post("Attacks","M1") or did
+		did = post("Attacks","Slash_Release") or did
+	else -- All (default)
+		did = post("Attacks","M1") or did
+		did = doRegister() or did
+	end
 	if TweenCfg.UseM1Click then pcall(simulateM1Click); did=true end
 	return did
 end
@@ -717,7 +785,8 @@ task.spawn(function()
 			if state.running.tweenFarm then
 				local c=getChar(); local r=getRoot(c); local h=getHum(c)
 				if c and r and h and h.Health>0 then
-					if (now()-tweenState.lastScan) >= 0.2 or not tweenState.target or not tweenState.target.model or not tweenState.target.model.Parent or not titanAlive(tweenState.target.model, tweenState.target.nape) then
+					local retargetEvery = tonumber(TweenCfg.RetargetSeconds) or 0.15
+					if (now()-tweenState.lastScan) >= retargetEvery or not tweenState.target or not tweenState.target.model or not tweenState.target.model.Parent or not titanAlive(tweenState.target.model, tweenState.target.nape) then
 						tweenState.lastScan = now()
 						local nt = pickTarget()
 						if nt then
@@ -732,12 +801,14 @@ task.spawn(function()
 					end
 					local target=tweenState.target
 					if target and target.nape and target.nape.Parent then
-						moveAboveNape(target, dt)
-						local dist=(target.nape.Position-r.Position).Magnitude
-						if dist <= TweenCfg.HitDistance and (now()-tweenState.lastHit) >= TweenCfg.HitCooldown then
+						local _, distToDesired = moveAboveNape(target, dt)
+						local dist = distToDesired or (target.nape.Position-r.Position).Magnitude
+						local napeDist = (target.nape.Position-r.Position).Magnitude
+						local canHit = (dist <= (tonumber(TweenCfg.HitDistance) or 140)) or (napeDist <= (tonumber(TweenCfg.HitDistance) or 140))
+						if canHit and (now()-tweenState.lastHit) >= (tonumber(TweenCfg.HitCooldown) or 0.35) then
 							tweenState.lastHit=now()
 							local did=doHit(target.nape)
-							log("tween hit", tostring(did), "dist=", string.format("%.1f",dist), "target=", target.model.Name)
+							log("tween hit", tostring(did), "dist=", string.format("%.1f",dist), "napeDist=", string.format("%.1f",napeDist), "target=", target.model.Name)
 						end
 					end
 				else
@@ -859,8 +930,8 @@ TweenSection:Toggle({
 })
 TweenSection:Dropdown({
 	Title = "Tween Style",
-	Desc = "Slow-smooth or Fast-smooth",
-	Values = { "Slow", "Fast" },
+	Desc = "Movement speed preset",
+	Values = { "VerySlow", "Slow", "Medium", "Fast" },
 	Value = "Slow",
 	Callback = function(v)
 		local val = v
@@ -875,6 +946,11 @@ TweenSection:Slider({
 	Callback = function(v) TweenCfg.HeightAboveNape = tonumber(v) or 45 end
 })
 TweenSection:Slider({
+	Title = "Back Offset (behind nape)",
+	Value = { Min = 0, Max = 60, Default = 0 },
+	Callback = function(v) TweenCfg.BackOffset = tonumber(v) or 0 end
+})
+TweenSection:Slider({
 	Title = "Tween Speed (Slow)",
 	Value = { Min = 20, Max = 200, Default = 70 },
 	Callback = function(v) TweenCfg.TweenSpeedSlow = tonumber(v) or 70 end
@@ -884,10 +960,20 @@ TweenSection:Slider({
 	Value = { Min = 60, Max = 350, Default = 180 },
 	Callback = function(v) TweenCfg.TweenSpeedFast = tonumber(v) or 180 end
 })
+TweenSection:Slider({
+	Title = "Retarget Speed (s)",
+	Value = { Min = 0.05, Max = 1, Default = 0.15, Step = 0.05 },
+	Callback = function(v) TweenCfg.RetargetSeconds = tonumber(v) or 0.15 end
+})
 TweenSection:Toggle({
 	Title = "Noclip",
 	Default = true,
 	Callback = function(v) TweenCfg.NoClip = v; if not v then restoreCollisions() end end
+})
+TweenSection:Toggle({
+	Title = "Tween Auto-Unstuck",
+	Default = true,
+	Callback = function(v) TweenCfg.AutoUnstuck = v end
 })
 
 local FastFarmLocked = MainTab:Section({ Title = "Fast Farm (Ripper) [Premium]", Opened = false })
@@ -1198,5 +1284,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27e", Duration = 4 })
-log("GUI loaded v2026-06-27e")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27f", Duration = 4 })
+log("GUI loaded v2026-06-27f")

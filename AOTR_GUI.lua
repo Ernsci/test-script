@@ -1197,5 +1197,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded (Main/Combat/Automation/Safety/Settings)", Duration = 4 })
-log("GUI loaded")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27c", Duration = 4 })
+log("GUI loaded v2026-06-27c")

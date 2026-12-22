@@ -363,8 +363,9 @@ local function simulateM1Click()
 
 	ok = pcall(function()
 		vim:SendMouseButtonEvent(0, 0, 0, true, game, 0)
-		task.wait(0.03)
-		vim:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+		task.delay(0.03, function()
+			pcall(function() vim:SendMouseButtonEvent(0, 0, 0, false, game, 0) end)
+		end)
 	end) or ok
 
 	return ok

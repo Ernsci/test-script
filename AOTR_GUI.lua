@@ -145,10 +145,14 @@ local function moveAboveNape(target,dt)
 	return true
 end
 local function simulateM1Click()
-	local vim=game:GetService("VirtualInputManager")
 	local c=getChar(); local tool=c and c:FindFirstChildOfClass("Tool")
 	if tool then pcall(function() tool:Activate() end) end
-	pcall(function() vim:SendMouseButtonEvent(0,0,0,true,game,0); task.wait(0.03); vim:SendMouseButtonEvent(0,0,0,false,game,0) end)
+	pcall(function()
+		VIM:SendMouseButtonEvent(0,0,0,true,game,0)
+		task.delay(0.03, function()
+			pcall(function() VIM:SendMouseButtonEvent(0,0,0,false,game,0) end)
+		end)
+	end)
 end
 local function doHit(nape)
 	resolveRemotes(); local mode=TweenCfg.AttackMode; local did=false
@@ -354,7 +358,16 @@ end
 local function clickGui(obj)
 	if not obj then return false end
 	pcall(function() if typeof(firesignal)=="function" then if obj.Activated then firesignal(obj.Activated) end if obj.MouseButton1Click then firesignal(obj.MouseButton1Click) end end end)
-	pcall(function() if obj:IsA("GuiButton") then local abs=obj.AbsolutePosition; local size=obj.AbsoluteSize; VIM:SendMouseButtonEvent(abs.X+size.X/2,abs.Y+size.Y/2,0,true,game,0); task.wait(0.03); VIM:SendMouseButtonEvent(abs.X+size.X/2,abs.Y+size.Y/2,0,false,game,0) end end)
+	pcall(function()
+		if obj:IsA("GuiButton") then
+			local abs=obj.AbsolutePosition; local size=obj.AbsoluteSize
+			local x,y=abs.X+size.X/2, abs.Y+size.Y/2
+			VIM:SendMouseButtonEvent(x,y,0,true,game,0)
+			task.delay(0.03, function()
+				pcall(function() VIM:SendMouseButtonEvent(x,y,0,false,game,0) end)
+			end)
+		end
+	end)
 	return true
 end
 local function doRetry()
@@ -479,24 +492,18 @@ local function pressEscapePrompts()
 		if v and v.Name ~= "" then
 			local keyName = string.sub(tostring(v.Name), 1, 1)
 			local keyCode = Enum.KeyCode[keyName]
+			if not keyCode then
+				local okKC, kc = pcall(function() return Enum.KeyCode[v.Name] end)
+				if okKC then keyCode = kc end
+			end
 			if keyCode then
 				pcall(function()
 					VIM:SendKeyEvent(true, keyCode, false, game)
-					task.wait(0.03)
-					VIM:SendKeyEvent(false, keyCode, false, game)
+					task.delay(0.03, function()
+						pcall(function() VIM:SendKeyEvent(false, keyCode, false, game) end)
+					end)
 				end)
 				pressed += 1
-			else
-				-- fallback: try full name
-				local okKC, kc = pcall(function() return Enum.KeyCode[v.Name] end)
-				if okKC and kc then
-					pcall(function()
-						VIM:SendKeyEvent(true, kc, false, game)
-						task.wait(0.03)
-						VIM:SendKeyEvent(false, kc, false, game)
-					end)
-					pressed += 1
-				end
 			end
 		end
 	end
@@ -591,7 +598,10 @@ task.spawn(function()
 				local cf = targetCF()
 				if cf then processTitans(cf); farmRemotes() end
 			end
+		end)
+		if not ok then warnf("fastfarm:", err) end
 
+		local okTween, errTween = pcall(function()
 			-- Tween farm
 			if state.running.tweenFarm then
 				local c=getChar(); local r=getRoot(c); local h=getHum(c)
@@ -625,7 +635,10 @@ task.spawn(function()
 			else
 				if next(tweenState.collisionBackup) ~= nil then cleanupTweenFarm() end
 			end
+		end)
+		if not okTween then warnf("tween:", errTween) end
 
+		local okReload, errReload = pcall(function()
 			-- Reload/refill (runs when Auto Reload toggle is on, or when Tween Farm is on)
 			if state.running.reload or state.running.tweenFarm then
 				if ReloadCfg.AutoRefill and (now()-state.lastRefill) >= ReloadCfg.RefillCooldown then state.lastRefill=now(); pcall(doSupplyRefill) end
@@ -634,11 +647,21 @@ task.spawn(function()
 					if should then log("auto",mode,"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why)); performReload(false) end
 				end
 			end
+		end)
+		if not okReload then warnf("reload:", errReload) end
 
+		local okAuto, errAuto = pcall(function()
 			-- Retry
 			if state.running.retry then
 				local visible = rewardsVisible()
-				if visible and not lastRewardsVisible then task.wait(RetryCfg.RetryDelay); doRetry() end
+				if visible and not lastRewardsVisible then
+					state.pendingRetryAt = now() + (tonumber(RetryCfg.RetryDelay) or 1)
+				end
+				if visible and state.pendingRetryAt and now() >= state.pendingRetryAt then
+					state.pendingRetryAt = nil
+					doRetry()
+				end
+				if not visible then state.pendingRetryAt = nil end
 				lastRewardsVisible = visible
 			end
 
@@ -646,7 +669,10 @@ task.spawn(function()
 			if state.running.autoSkip then
 				doAutoSkip()
 			end
+		end)
+		if not okAuto then warnf("automation:", errAuto) end
 
+		local okSafe, errSafe = pcall(function()
 			-- Safety
 			local h=getHum(); local r=getRoot()
 			if SafetyCfg.AntiGrab then
@@ -663,7 +689,7 @@ task.spawn(function()
 				else local moved=(pos-state.lastPos).Magnitude; if moved>=SafetyCfg.StuckMoveDistance then state.lastPos=pos; state.lastMovedAt=now() elseif (now()-state.lastMovedAt)>=SafetyCfg.StuckSeconds then doUnstuck("no-movement"); state.lastPos=r.Position; state.lastMovedAt=now() end end
 			end
 		end)
-		if not ok then warnf(err) end
+		if not okSafe then warnf("safety:", errSafe) end
 		task.wait(0.03)
 	end
 end)

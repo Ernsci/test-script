@@ -647,81 +647,8 @@ end
 -- Safety
 -- =========================
 local SafetyCfg = { AntiAFK=true, AntiGrab=false, AutoUnstuck=false, StuckSeconds=4, StuckMoveDistance=2.5, UnstuckCooldown=5, UnstuckHeight=120 }
-local function getConstraintParts(d)
-	local p0,p1
-	pcall(function() p0 = d.Part0 end)
-	pcall(function() p1 = d.Part1 end)
-	if p0 or p1 then return p0,p1 end
-	local a0,a1
-	pcall(function() a0 = d.Attachment0 end)
-	pcall(function() a1 = d.Attachment1 end)
-	pcall(function() p0 = a0 and a0.Parent end)
-	pcall(function() p1 = a1 and a1.Parent end)
-	return p0,p1
-end
-
-local function isGrabbed()
-	local c=getChar(); local h=getHum(c); local r=getRoot(c); if not c or not h or not r then return false,"no-char" end
-	local titans=Workspace:FindFirstChild("Titans")
-	-- any external weld/constraint connecting root to outside character
-	for _,d in ipairs(r:GetChildren()) do
-		if d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint") then
-			local p0,p1 = getConstraintParts(d)
-			local other=((p0==r and p1) or (p1==r and p0) or nil)
-			if other and not other:IsDescendantOf(c) then
-				if titans and other:IsDescendantOf(titans) then return true,"weld-to-titan" end
-				local n=string.lower(d.Name.." "..other.Name)
-				if string.find(n,"grab",1,true) or string.find(n,"hand",1,true) or string.find(n,"hold",1,true) then return true,"grab-weld" end
-				return true,"external-weld:"..other.Name
-			end
-		end
-	end
-	if h.Sit==true and (h:GetState()==Enum.HumanoidStateType.Physics or h:GetState()==Enum.HumanoidStateType.Seated) then
-		return true,"sit-physics"
-	end
-	-- do NOT treat PlatformStand as grab (can happen during ODM/hover and breaks camera)
-	return false,"none"
-end
-local function breakGrabConstraints()
-	local c=getChar(); local r=getRoot(c); if not c or not r then return 0 end
-	local titans=Workspace:FindFirstChild("Titans"); local removed=0
-	for _,d in ipairs(c:GetDescendants()) do
-		if d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint") or d:IsA("AlignPosition") or d:IsA("AlignOrientation") or d:IsA("LinearVelocity") then
-			local n=string.lower(d.Name)
-			local should = string.find(n,"grab",1,true) or string.find(n,"hold",1,true) or string.find(n,"capture",1,true)
-			local p0,p1
-			if d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint") then
-				p0,p1 = getConstraintParts(d)
-			end
-			local other = (p0 == r and p1) or (p1 == r and p0) or nil
-			-- don't break normal rig joints/constraints inside character
-			local internalRig = (p0 and p1 and p0:IsDescendantOf(c) and p1:IsDescendantOf(c))
-			if internalRig then
-				should = string.find(n,"grab",1,true) or string.find(n,"hold",1,true) or string.find(n,"capture",1,true)
-			else
-				if other and not other:IsDescendantOf(c) then
-					should = true
-				end
-				if titans and other and other:IsDescendantOf(titans) then
-					should = true
-				end
-				if other and (string.find(string.lower(other.Name),"hand",1,true) or string.find(string.lower(other.Name),"grab",1,true)) then
-					should = true
-				end
-			end
-			if should then pcall(function() d:Destroy() end) removed+=1 end
-		end
-		-- also remove body movers/forces injected during grab
-		if d:IsA("BodyVelocity") or d:IsA("BodyPosition") or d:IsA("BodyGyro") or d:IsA("LinearVelocity") then
-			if d.Name ~= "AOTR_TweenBP" and d.Name ~= "AOTR_TweenBV" then
-				pcall(function() d:Destroy() end) removed+=1
-			end
-		end
-	end
-	return removed
-end
 local function pressEscapePrompts()
-	-- AOTR grab escape prompts appear under Interface.Buttons (key name/button)
+	-- AOTR grab escape prompts appear under Interface.Buttons (reference: EscapeTitan.txt)
 	local ui = getUI()
 	if not ui then return 0 end
 	local buttons = ui:FindFirstChild("Buttons")
@@ -736,12 +663,7 @@ local function pressEscapePrompts()
 				if okKC then keyCode = kc end
 			end
 			if keyCode then
-				pcall(function()
-					VIM:SendKeyEvent(true, keyCode, false, game)
-					task.delay(0.03, function()
-						pcall(function() VIM:SendKeyEvent(false, keyCode, false, game) end)
-					end)
-				end)
+				pcall(function() VIM:SendKeyEvent(true, keyCode, false, game) end)
 				pressed += 1
 			end
 		end
@@ -750,27 +672,10 @@ local function pressEscapePrompts()
 end
 
 local function doEscape(reason)
-	if (now()-state.lastEscape) < 0.2 then return end; state.lastEscape=now()
-	local c=getChar(); local h=getHum(c); local r=getRoot(c)
-
 	local pressed = pressEscapePrompts()
-	log("escape", tostring(reason), "pressedPrompts=", pressed)
-
-	-- Prompt-based grab escape (AOTR QTE): match reference behavior (just press keys).
-	-- Avoid camera/physics manipulation while hovering/ODM.
-	if reason == "escape-prompt" or pressed > 0 then
-		return
+	if pressed > 0 then
+		log("escape", tostring(reason), "pressedPrompts=", pressed)
 	end
-
-	if not c or not h or not r then return end
-	local removed = breakGrabConstraints()
-
-	-- Only do light recovery for non-prompt physical grabs.
-	pcall(function() h.Sit=false; h.PlatformStand=false; h.AutoRotate=true end)
-	pcall(function() h:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-	pcall(function() r.AssemblyLinearVelocity = Vector3.zero; r.AssemblyAngularVelocity = Vector3.zero end)
-
-	log("escape done. removed=", removed)
 end
 local function doUnstuck(reason)
 	if (now()-state.lastUnstuck) < SafetyCfg.UnstuckCooldown then return end; state.lastUnstuck=now()
@@ -920,19 +825,16 @@ task.spawn(function()
 
 		local okSafe, errSafe = pcall(function()
 			-- Safety
-			local h=getHum(); local r=getRoot()
 			if SafetyCfg.AntiGrab then
-				local ui=getUI(); local buttons=ui and ui:FindFirstChild("Buttons")
-				if buttons and #buttons:GetChildren() > 0 then
-					doEscape("escape-prompt")
-				else
-					local grabbed,reason=isGrabbed(); if grabbed then doEscape(reason) end
-				end
+				doEscape("auto")
 			end
-			if SafetyCfg.AutoUnstuck and r and h and h.Health>0 then
-				local pos=r.Position
-				if not state.lastPos then state.lastPos=pos; state.lastMovedAt=now()
-				else local moved=(pos-state.lastPos).Magnitude; if moved>=SafetyCfg.StuckMoveDistance then state.lastPos=pos; state.lastMovedAt=now() elseif (now()-state.lastMovedAt)>=SafetyCfg.StuckSeconds then doUnstuck("no-movement"); state.lastPos=r.Position; state.lastMovedAt=now() end end
+			if SafetyCfg.AutoUnstuck then
+				local h=getHum(); local r=getRoot()
+				if r and h and h.Health>0 then
+					local pos=r.Position
+					if not state.lastPos then state.lastPos=pos; state.lastMovedAt=now()
+					else local moved=(pos-state.lastPos).Magnitude; if moved>=SafetyCfg.StuckMoveDistance then state.lastPos=pos; state.lastMovedAt=now() elseif (now()-state.lastMovedAt)>=SafetyCfg.StuckSeconds then doUnstuck("no-movement"); state.lastPos=r.Position; state.lastMovedAt=now() end end
+				end
 			end
 		end)
 		if not okSafe then warnf("safety:", errSafe) end
@@ -1299,5 +1201,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27j (all unlocked)", Duration = 4 })
-log("GUI loaded v2026-06-27j (all unlocked)")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27k (all unlocked)", Duration = 4 })
+log("GUI loaded v2026-06-27k (all unlocked)")

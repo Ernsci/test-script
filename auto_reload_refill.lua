@@ -582,10 +582,8 @@ local function performReload(force)
 
 		local left, right = doFullReload()
 		ok = left or right or stationReloadOk
-		-- some versions may also need normal reload call
-		local normal = doReloadBlade()
 		state.lastAction = "full_reload_refill"
-		log("0/3 refill/full reload:", "left=", tostring(left), "right=", tostring(right), "normal=", tostring(normal), "stationReload=", tostring(stationReloadOk), "reason=", reason)
+		log("0/3 refill/full reload:", "left=", tostring(left), "right=", tostring(right), "stationReload=", tostring(stationReloadOk), "reason=", reason)
 	else
 		-- 1/3 or 2/3: normal reload
 		ok = doReloadBlade()

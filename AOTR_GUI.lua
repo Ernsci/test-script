@@ -372,24 +372,58 @@ local SafetyCfg = { AntiAFK=true, AntiGrab=false, AutoUnstuck=false, StuckSecond
 local function isGrabbed()
 	local c=getChar(); local h=getHum(c); local r=getRoot(c); if not c or not h or not r then return false,"no-char" end
 	local titans=Workspace:FindFirstChild("Titans")
+	-- any external weld/constraint connecting root to outside character
 	for _,d in ipairs(r:GetChildren()) do
-		if d:IsA("WeldConstraint") or d:IsA("Weld") then
-			local other=(d.Part0==r and d.Part1) or (d.Part1==r and d.Part0) or nil
-			if other and titans and other:IsDescendantOf(titans) then return true,"weld-to-titan" end
-			local n=string.lower(d.Name); if string.find(n,"grab",1,true) then return true,"grab-weld" end
+		if d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint") then
+			local p0=d.Part0; local p1=d.Part1
+			local other=(p0==r and p1) or (p1==r and p0) or nil
+			if other and not other:IsDescendantOf(c) then
+				if titans and other:IsDescendantOf(titans) then return true,"weld-to-titan" end
+				local n=string.lower(d.Name.." "..other.Name)
+				if string.find(n,"grab",1,true) or string.find(n,"hand",1,true) or string.find(n,"hold",1,true) then return true,"grab-weld" end
+				-- unknown external weld on root is suspicious during combat
+				return true,"external-weld:"..other.Name
+			end
 		end
 	end
-	if h.Sit==true and h:GetState()==Enum.HumanoidStateType.Physics then return true,"sit-physics" end
+	if h.Sit==true and (h:GetState()==Enum.HumanoidStateType.Physics or h:GetState()==Enum.HumanoidStateType.Seated) then
+		return true,"sit-physics"
+	end
+	if h.PlatformStand == true then return true,"platformstand" end
 	return false,"none"
 end
 local function breakGrabConstraints()
 	local c=getChar(); local r=getRoot(c); if not c or not r then return 0 end
 	local titans=Workspace:FindFirstChild("Titans"); local removed=0
 	for _,d in ipairs(c:GetDescendants()) do
-		if d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") then
-			local should=false; local n=string.lower(d.Name); if string.find(n,"grab",1,true) then should=true end
-			if not should and (d:IsA("WeldConstraint") or d:IsA("Weld")) then local other=((d.Part0==r and d.Part1) or (d.Part1==r and d.Part0) or nil); if other and titans and other:IsDescendantOf(titans) then should=true end end
+		if d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint") or d:IsA("AlignPosition") or d:IsA("AlignOrientation") or d:IsA("LinearVelocity") then
+			local n=string.lower(d.Name)
+			local should = string.find(n,"grab",1,true) or string.find(n,"hold",1,true) or string.find(n,"capture",1,true)
+			local p0 = (d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint")) and d.Part0 or nil
+			local p1 = (d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("HingeConstraint")) and d.Part1 or nil
+			local other = (p0 == r and p1) or (p1 == r and p0) or nil
+			-- don't break normal rig joints inside character
+			local internalRig = (d:IsA("Motor6D") and p0 and p1 and p0:IsDescendantOf(c) and p1:IsDescendantOf(c))
+			if internalRig then
+				should = false
+			else
+				if other and not other:IsDescendantOf(c) then
+					should = true
+				end
+				if titans and other and other:IsDescendantOf(titans) then
+					should = true
+				end
+				if other and (string.find(string.lower(other.Name),"hand",1,true) or string.find(string.lower(other.Name),"grab",1,true)) then
+					should = true
+				end
+			end
 			if should then pcall(function() d:Destroy() end) removed+=1 end
+		end
+		-- also remove body movers/forces injected during grab
+		if d:IsA("BodyVelocity") or d:IsA("BodyPosition") or d:IsA("BodyGyro") or d:IsA("LinearVelocity") then
+			if d.Name ~= "AOTR_TweenBP" and d.Name ~= "AOTR_TweenBV" then
+				pcall(function() d:Destroy() end) removed+=1
+			end
 		end
 	end
 	return removed
@@ -397,10 +431,36 @@ end
 local function doEscape(reason)
 	if (now()-state.lastEscape) < 0.75 then return end; state.lastEscape=now()
 	local c=getChar(); local h=getHum(c); local r=getRoot(c); if not c or not h or not r then return end
-	pcall(function() h.Sit=false; h.Jump=true; h:ChangeState(Enum.HumanoidStateType.Jumping) end)
-	breakGrabConstraints()
-	pcall(function() r.CFrame=r.CFrame+Vector3.new(0,8,0); r.AssemblyLinearVelocity=Vector3.new(0,60,0) end)
+
 	log("escape", tostring(reason))
+	pcall(function() h.Sit=false; h.PlatformStand=false; h.AutoRotate=true; h.Jump=true end)
+	pcall(function() h:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+	pcall(function() h:ChangeState(Enum.HumanoidStateType.Running) end)
+
+	local removed = breakGrabConstraints()
+
+	-- if still stuck to titan model, move character back to workspace
+	pcall(function() if c.Parent ~= Workspace and LP and c.Parent ~= nil then c.Parent = Workspace end end)
+
+	pcall(function()
+		r.AssemblyLinearVelocity = Vector3.zero
+		r.AssemblyAngularVelocity = Vector3.zero
+		r.CFrame = r.CFrame + Vector3.new(0, 25, 0)
+	end)
+
+	-- repeat unsit/cleanup briefly (grab can reapply for a moment)
+	task.spawn(function()
+		for _=1,6 do
+			local cc=getChar(); local hh=getHum(cc); local rr=getRoot(cc)
+			if not cc or not hh or not rr then break end
+			pcall(function() hh.Sit=false; hh.PlatformStand=false; hh:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+			breakGrabConstraints()
+			pcall(function() rr.AssemblyLinearVelocity = Vector3.new(0,30,0) end)
+			task.wait(0.08)
+		end
+	end)
+
+	log("escape done. removed=", removed)
 end
 local function doUnstuck(reason)
 	if (now()-state.lastUnstuck) < SafetyCfg.UnstuckCooldown then return end; state.lastUnstuck=now()

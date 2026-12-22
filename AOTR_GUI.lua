@@ -119,17 +119,18 @@ local function get(...) local _,g=resolveRemotes(); return select(2,callRemote(g
 -- Tween Farm
 -- =========================
 local TweenCfg = {
-	HeightAboveNape = 45,
+	HeightAboveNape = 250,
 	BackOffset = 0, -- positive = behind nape (relative to nape look)
 	TweenStyle = "Slow", -- VerySlow/Slow/Medium/Fast
 	TweenSpeedVerySlow = 45,
 	TweenSpeedSlow = 70,
 	TweenSpeedMedium = 120,
 	TweenSpeedFast = 180,
+	MovementMode = "BodyVelocity", -- BodyVelocity (reference) / CFrame (smooth)
 	NoClip = true,
 	AttackMode = "All",
 	HitCooldown = 0.35,
-	HitDistance = 140,
+	HitDistance = 180,
 	DamageFactor = 1.0,
 	UseM1Click = true,
 	RetargetSeconds = 0.15,
@@ -137,12 +138,38 @@ local TweenCfg = {
 	StuckSeconds = 1.25,
 	StuckMoveDistance = 2,
 }
-local tweenState = { target=nil, lastScan=0, lastHit=0, lastNoTargetLog=0, lastPos=nil, lastMovedAt=now(), collisionBackup=_G.__AOTR_TWEEN_COLLISION_BACKUP or {} }
+local tweenState = { target=nil, lastScan=0, lastHit=0, lastNoTargetLog=0, lastPos=nil, lastMovedAt=now(), bv=nil, bp=nil, collisionBackup=_G.__AOTR_TWEEN_COLLISION_BACKUP or {} }
 _G.__AOTR_TWEEN_COLLISION_BACKUP = tweenState.collisionBackup
 
 local function restoreCollisions() for part,can in pairs(tweenState.collisionBackup) do if part and part.Parent then pcall(function() part.CanCollide=can end) end end table.clear(tweenState.collisionBackup) end
 local function disableCollisions(c) c=c or getChar(); if not c then return end for _,part in ipairs(c:GetDescendants()) do if part:IsA("BasePart") then if tweenState.collisionBackup[part]==nil then tweenState.collisionBackup[part]=part.CanCollide==true end pcall(function() part.CanCollide=false end) end end end
-local function cleanupTweenFarm() restoreCollisions(); tweenState.target=nil; tweenState.lastPos=nil; tweenState.lastMovedAt=now() end
+local function cleanupTweenBV()
+	pcall(function() if tweenState.bv then tweenState.bv:Destroy() end end)
+	pcall(function() if tweenState.bp then tweenState.bp:Destroy() end end)
+	tweenState.bv=nil; tweenState.bp=nil
+end
+local function ensureTweenBV(r)
+	if not r or not r.Parent then return nil,nil end
+	if not tweenState.bp or not tweenState.bp.Parent then
+		local bp = Instance.new("BodyPosition")
+		bp.MaxForce = Vector3.new(0, math.huge, 0)
+		bp.D = 1000
+		bp.P = 1000
+		bp.Name = "BP"
+		bp.Parent = r
+		tweenState.bp = bp
+	end
+	if not tweenState.bv or not tweenState.bv.Parent then
+		local bv = r:FindFirstChildOfClass("BodyVelocity") or Instance.new("BodyVelocity")
+		bv.MaxForce = Vector3.new(5500, 5500, 5500)
+		bv.P = 1250
+		bv.Name = "BV"
+		bv.Parent = r
+		tweenState.bv = bv
+	end
+	return tweenState.bv, tweenState.bp
+end
+local function cleanupTweenFarm() cleanupTweenBV(); restoreCollisions(); tweenState.target=nil; tweenState.lastPos=nil; tweenState.lastMovedAt=now() end
 
 local function findNape(model)
 	if not model or not model.Parent then return nil end
@@ -224,17 +251,36 @@ local function moveAboveNape(target,dt)
 	local c=getChar(); local r=getRoot(c); local h=getHum(c)
 	if not c or not r or not h or h.Health<=0 or not target or not target.nape or not target.nape.Parent then return false end
 	local desired,napePos = desiredNapeCFrame(target.nape)
-	local speed=getTweenSpeed()
-	local delta=desired-r.Position
-	local dist=delta.Magnitude
-	local dtt = math.clamp(dt or 0.03, 0.01, 0.08)
-	local alpha = math.clamp(dtt * (speed / math.max(dist, 12)), 0.02, 0.35)
-	-- smoother: lerp towards goal, then face nape
-	local nextPos = (dist > 0.15) and r.Position:Lerp(desired, alpha) or desired
-	local lookAt = CFrame.lookAt(nextPos, napePos)
-	r.CFrame = r.CFrame:Lerp(lookAt, math.clamp(dtt * 8, 0.05, 0.45))
-	r.AssemblyLinearVelocity = Vector3.zero
-	r.AssemblyAngularVelocity = Vector3.zero
+	local dist=(desired-r.Position).Magnitude
+
+	if tostring(TweenCfg.MovementMode) == "BodyVelocity" then
+		local bv,bp = ensureTweenBV(r)
+		if bp then
+			bp.MaxForce = Vector3.new(0, math.huge, 0)
+			bp.Position = Vector3.new(r.Position.X, napePos.Y + (tonumber(TweenCfg.HeightAboveNape) or 250), r.Position.Z)
+		end
+		if bv then
+			bv.MaxForce = Vector3.new(5500, 5500, 5500)
+			local dir = (desired - r.Position)
+			local mag = dir.Magnitude
+			if mag > 1 then
+				bv.Velocity = dir.Unit * math.clamp(mag * 10, 0, getTweenSpeed() + 120)
+			else
+				bv.Velocity = Vector3.zero
+			end
+		end
+	else
+		cleanupTweenBV()
+		local speed=getTweenSpeed()
+		local dtt = math.clamp(dt or 0.03, 0.01, 0.08)
+		local alpha = math.clamp(dtt * (speed / math.max(dist, 12)), 0.02, 0.35)
+		local nextPos = (dist > 0.15) and r.Position:Lerp(desired, alpha) or desired
+		local lookAt = CFrame.lookAt(nextPos, napePos)
+		r.CFrame = r.CFrame:Lerp(lookAt, math.clamp(dtt * 8, 0.05, 0.45))
+		r.AssemblyLinearVelocity = Vector3.zero
+		r.AssemblyAngularVelocity = Vector3.zero
+	end
+
 	if TweenCfg.NoClip then disableCollisions(c) end
 
 	-- tween-side unstuck (light)
@@ -945,6 +991,17 @@ TweenSection:Toggle({
 	end
 })
 TweenSection:Dropdown({
+	Title = "Movement Mode",
+	Desc = "BodyVelocity (reference) or CFrame (smooth)",
+	Values = { "BodyVelocity", "CFrame" },
+	Value = "BodyVelocity",
+	Callback = function(v)
+		local val=v; if type(v)=="table" then val=v[1] or v.Value or "BodyVelocity" end
+		TweenCfg.MovementMode = tostring(val)
+		if TweenCfg.MovementMode ~= "BodyVelocity" then cleanupTweenBV() end
+	end
+})
+TweenSection:Dropdown({
 	Title = "Tween Style",
 	Desc = "Movement speed preset",
 	Values = { "VerySlow", "Slow", "Medium", "Fast" },
@@ -958,8 +1015,8 @@ TweenSection:Dropdown({
 })
 TweenSection:Slider({
 	Title = "Height Above Nape",
-	Value = { Min = 10, Max = 120, Default = 45 },
-	Callback = function(v) TweenCfg.HeightAboveNape = tonumber(v) or 45 end
+	Value = { Min = 10, Max = 400, Default = 250 },
+	Callback = function(v) TweenCfg.HeightAboveNape = tonumber(v) or 250 end
 })
 TweenSection:Slider({
 	Title = "Back Offset (behind nape)",
@@ -1300,5 +1357,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27g", Duration = 4 })
-log("GUI loaded v2026-06-27g")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27h", Duration = 4 })
+log("GUI loaded v2026-06-27h")

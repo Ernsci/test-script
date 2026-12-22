@@ -299,17 +299,35 @@ end
 local function performReload(force)
 	if not force and (now()-state.lastReload) < ReloadCfg.ReloadCooldown then return false end
 	state.lastReload = now()
+
+	local should, mode, broken, why, sets, maxSets = shouldAutoReload()
+	local isRefill = (mode == "refill") or (type(sets)=="number" and sets<=0)
+	-- forced/manual: if we can't tell sets but blades are broken, prefer full refill to be safe
+	if force and not isRefill and (sets == nil) and broken then
+		isRefill = true
+	end
+
+	-- try station/gastank remotes (helpful for 0/3 refill anywhere)
 	local station = pickStation()
-	if station and ReloadCfg.UseStationReload then pcall(function() if type(fireproximityprompt)=="function" and station.prompt then fireproximityprompt(station.prompt) end end); pcall(function() doStationReload(station) end) end
+	if station and ReloadCfg.UseStationReload then
+		pcall(function() if type(fireproximityprompt)=="function" and station.prompt then fireproximityprompt(station.prompt) end end)
+		pcall(function() doStationReload(station) end)
+	end
 	local gasTanks = Workspace:FindFirstChild("Unclimbable"); gasTanks = gasTanks and gasTanks:FindFirstChild("Reloads"); gasTanks = gasTanks and gasTanks:FindFirstChild("GasTanks")
 	if gasTanks then local refillPart=gasTanks:FindFirstChild("Refill") or gasTanks:FindFirstChildWhichIsA("BasePart"); if refillPart then pcall(function() get("Attacks","Reload",refillPart) end) end end
-	local sets,maxSets = getBladeSetCount()
-	if type(sets)=="number" and sets<=0 then
-		pcall(doSupplyRefill); local l,r=doFullReload(); state.lastReload = now()+2.5
-		log("refill 0/3", "left=",tostring(l),"right=",tostring(r),"sets=",tostring(sets).."/"..tostring(maxSets))
+
+	if isRefill then
+		pcall(doSupplyRefill)
+		local l,r=doFullReload()
+		-- don't do normal reload after full reload (wastes a set)
+		state.lastReload = now()+2.5
+		log("refill 0/3/full", "left=",tostring(l),"right=",tostring(r),"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why))
 		return true
 	end
-	local ok=doReloadBlade(); log("reload 1/3-2/3",tostring(ok),"sets=",tostring(sets).."/"..tostring(maxSets)); return ok
+
+	local ok=doReloadBlade()
+	log("reload 1/3-2/3",tostring(ok),"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why))
+	return ok
 end
 
 -- =========================
@@ -470,8 +488,8 @@ task.spawn(function()
 				if next(tweenState.collisionBackup) ~= nil then cleanupTweenFarm() end
 			end
 
-			-- Reload/refill
-			if state.running.reload then
+			-- Reload/refill (runs when Auto Reload toggle is on, or when Tween Farm is on)
+			if state.running.reload or state.running.tweenFarm then
 				if ReloadCfg.AutoRefill and (now()-state.lastRefill) >= ReloadCfg.RefillCooldown then state.lastRefill=now(); pcall(doSupplyRefill) end
 				if ReloadCfg.AutoReload then
 					local should,mode,broken,why,sets,maxSets = shouldAutoReload()

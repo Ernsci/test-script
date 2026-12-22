@@ -177,13 +177,27 @@ local function collectTitans()
 	addFolder(Workspace:FindFirstChild("Titans"))
 	return models
 end
+local function getTitanTarget(model)
+	-- Prior script prioritized Attack_Titan's Marker target; fall back to nape.
+	if model and model.Name == "Attack_Titan" then
+		local marker = model:FindFirstChild("Marker")
+		if marker then
+			local t = marker:FindFirstChild("Text")
+			if t and t:IsA("BasePart") then return t, true end
+			if t and t:IsA("Model") then return t.PrimaryPart or t:FindFirstChildWhichIsA("BasePart", true), true end
+		end
+	end
+	return findNape(model), false
+end
 local function pickTarget()
 	local r=getRoot(); local best,bestDist=nil,math.huge
 	for _,m in ipairs(collectTitans()) do
-		local n=findNape(m)
+		local n,isAttack = getTitanTarget(m)
 		if n and titanAlive(m,n) then
 			local d=r and (n.Position-r.Position).Magnitude or math.huge
-			if d < bestDist then bestDist=d; best={model=m,nape=n,dist=d} end
+			-- prioritize Attack_Titan
+			local score = d - (isAttack and 100000 or 0)
+			if score < bestDist then bestDist=score; best={model=m,nape=n,dist=d,isAttack=isAttack} end
 		end
 	end
 	return best
@@ -805,10 +819,12 @@ task.spawn(function()
 						local dist = distToDesired or (target.nape.Position-r.Position).Magnitude
 						local napeDist = (target.nape.Position-r.Position).Magnitude
 						local canHit = (dist <= (tonumber(TweenCfg.HitDistance) or 140)) or (napeDist <= (tonumber(TweenCfg.HitDistance) or 140))
-						if canHit and (now()-tweenState.lastHit) >= (tonumber(TweenCfg.HitCooldown) or 0.35) then
+						local hitCd = tonumber(TweenCfg.HitCooldown) or 0.35
+						if target.isAttack then hitCd = math.min(hitCd, 0.35) end
+						if canHit and (now()-tweenState.lastHit) >= hitCd then
 							tweenState.lastHit=now()
 							local did=doHit(target.nape)
-							log("tween hit", tostring(did), "dist=", string.format("%.1f",dist), "napeDist=", string.format("%.1f",napeDist), "target=", target.model.Name)
+							log("tween hit", tostring(did), "dist=", string.format("%.1f",dist), "napeDist=", string.format("%.1f",napeDist), "target=", target.model.Name, target.isAttack and "(Attack_Titan)" or "")
 						end
 					end
 				else
@@ -1284,5 +1300,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27f", Duration = 4 })
-log("GUI loaded v2026-06-27f")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27g", Duration = 4 })
+log("GUI loaded v2026-06-27g")

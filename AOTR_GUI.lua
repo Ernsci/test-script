@@ -54,8 +54,35 @@ local state = {
 	lastReload=0, lastRefill=0, lastHit=0, lastScan=0, lastRemote=0, lastEscape=0, lastUnstuck=0, lastPos=nil, lastMovedAt=now(), lastNoTargetLog=0, target=nil,
 }
 
-local function log(...) print("[AZ-AOTR]", ...) end
-local function warnf(...) warn("[AZ-AOTR]", ...) end
+local WebhookCfg = { Enabled=false, URL="" }
+local function httpPost(url, body)
+	local req = (syn and syn.request) or (http and http.request) or http_request or request
+	if not req then return false, "no-http-request" end
+	local ok,res = pcall(function()
+		return req({Url=url, Method="POST", Headers={["Content-Type"]="application/json"}, Body=body})
+	end)
+	if not ok then return false, res end
+	return true, res
+end
+local function sendWebhook(msg)
+	if not WebhookCfg.Enabled or not WebhookCfg.URL or WebhookCfg.URL == "" then return end
+	local payload = game:GetService("HttpService"):JSONEncode({content=tostring(msg)})
+	task.spawn(function() pcall(httpPost, WebhookCfg.URL, payload) end)
+end
+local function log(...)
+	local parts={}
+	for i=1,select("#",...) do parts[#parts+1]=tostring(select(i,...)) end
+	local msg=table.concat(parts," ")
+	print("[AZ-AOTR]", msg)
+	pcall(sendWebhook, "[AZ-AOTR] "..msg)
+end
+local function warnf(...)
+	local parts={}
+	for i=1,select("#",...) do parts[#parts+1]=tostring(select(i,...)) end
+	local msg=table.concat(parts," ")
+	warn("[AZ-AOTR]", msg)
+	pcall(sendWebhook, "[AZ-AOTR][WARN] "..msg)
+end
 
 -- Remotes
 local postRemote,getRemote,resolvedAt=nil,nil,0
@@ -1070,6 +1097,23 @@ unlockBtn = PremiumLock:Button({
 			WindUI:Notify({ Title = "AZ-AOTR", Content = "Wrong key (" .. tostring(premiumAttempts) .. ") - wait " .. tostring(delay) .. "s", Duration = 3 })
 		end
 	end
+})
+
+local WebhookSection = SettingsTab:Section({ Title = "Webhook Logs", Opened = false })
+WebhookSection:Input({
+	Title = "Discord Webhook URL",
+	Desc = "Optional: send [AZ-AOTR] logs to a Discord webhook",
+	Placeholder = "https://discord.com/api/webhooks/...",
+	Callback = function(v) WebhookCfg.URL = tostring(v or "") end
+})
+WebhookSection:Toggle({
+	Title = "Enable Webhook Logs",
+	Default = false,
+	Callback = function(v) WebhookCfg.Enabled = v; if v then log("Webhook logs enabled") end end
+})
+WebhookSection:Button({
+	Title = "Test Webhook",
+	Callback = function() sendWebhook("[AZ-AOTR] webhook test") end
 })
 
 local ConfigSection = SettingsTab:Section({ Title = "Config / Controls", Opened = true })

@@ -37,6 +37,8 @@ local CONFIG = {
 	HitDistance = 160,         -- max distance from nape to attempt hit
 	DamageFactor = 1.0,        -- 0.1..1.0
 	UseM1Click = true,         -- also simulate left mouse click (M1) for slash
+	HitVelocityBoost = 220,    -- quick speed burst before M1 to help hit register
+	HitVelocityTime = 0.12,    -- seconds to apply velocity burst before hit
 
 	-- Targeting
 	TargetRefresh = 0.25,
@@ -472,6 +474,24 @@ task.spawn(function()
 			local dist = (target.nape.Position - root.Position).Magnitude
 			if dist <= CONFIG.HitDistance and (now() - state.lastHit) >= CONFIG.HitCooldown then
 				state.lastHit = now()
+
+				-- Quick velocity burst toward nape to help M1 register
+				local boost = tonumber(CONFIG.HitVelocityBoost) or 0
+				local boostTime = tonumber(CONFIG.HitVelocityTime) or 0
+				if boost > 0 and boostTime > 0 and target.nape and target.nape.Parent and root and root.Parent then
+					local dir = (target.nape.Position - root.Position)
+					if dir.Magnitude > 0.1 then
+						dir = dir.Unit
+					else
+						dir = root.CFrame.LookVector
+					end
+					root.AssemblyLinearVelocity = dir * boost
+					if state.bv and state.bv.Parent then
+						state.bv.Velocity = dir * boost
+					end
+					task.wait(boostTime)
+				end
+
 				local did = doM1Hit(target.nape)
 				log("hit sent:", tostring(did), "mode=", CONFIG.AttackMode, "target=", target.model.Name, "dist=", string.format("%.1f", dist))
 			end

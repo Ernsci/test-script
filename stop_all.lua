@@ -3,68 +3,59 @@
 	Run this to stop running test scripts before loading another one.
 ]]
 
-local stopped = {}
+print("[AOTR-Stop] stopping...")
 
-local function stopFlag(name)
-	if _G[name] ~= nil then
-		_G[name] = false
-		table.insert(stopped, name .. "=false")
+local function safe(name, fn)
+	local ok, err = pcall(fn)
+	if ok then
+		print("[AOTR-Stop] ok:", name)
+	else
+		warn("[AOTR-Stop] err:", name, err)
 	end
 end
 
-local function stopFunc(name)
-	local fn = _G[name]
-	if type(fn) == "function" then
-		local ok, err = pcall(fn)
-		table.insert(stopped, name .. "() " .. (ok and "ok" or ("err:" .. tostring(err))))
+-- Stop loops
+safe("AOTR_AUTO_RELOAD=false", function() _G.AOTR_AUTO_RELOAD = false end)
+safe("AOTR_AUTO_REFILL=false", function() _G.AOTR_AUTO_REFILL = false end)
+safe("__AOTR_AUTO_RELOAD_RUNNING=false", function() _G.__AOTR_AUTO_RELOAD_RUNNING = false end)
+
+safe("AOTR_TWEEN_FARM=false", function() _G.AOTR_TWEEN_FARM = false end)
+safe("__AOTR_TWEEN_FARM_RUNNING=false", function() _G.__AOTR_TWEEN_FARM_RUNNING = false end)
+
+safe("AOTR_TweenFarmStop()", function()
+	if type(_G.AOTR_TweenFarmStop) == "function" then
+		_G.AOTR_TweenFarmStop()
 	end
-end
+end)
 
--- Tween farm
-stopFlag("AOTR_TWEEN_FARM")
-stopFunc("AOTR_TweenFarmStop")
-stopFlag("__AOTR_TWEEN_FARM_RUNNING")
-
--- Auto reload/refill
-stopFlag("AOTR_AUTO_RELOAD")
-stopFlag("AOTR_AUTO_REFILL")
-stopFlag("__AOTR_AUTO_RELOAD_RUNNING")
-
--- Generic cleanup for known mover names
-local Players = game:GetService("Players")
-local lp = Players.LocalPlayer
-local char = lp and lp.Character
-local root = char and char:FindFirstChild("HumanoidRootPart")
-
-for _, parent in ipairs({ root, char }) do
-	if parent then
-		for _, name in ipairs({ "AOTR_TweenBP", "AOTR_TweenBV" }) do
-			local obj = parent:FindFirstChild(name)
-			if obj then
-				pcall(function() obj:Destroy() end)
-				table.insert(stopped, "destroyed " .. name)
+-- Cleanup movers
+safe("cleanup movers", function()
+	local Players = game:GetService("Players")
+	local lp = Players.LocalPlayer
+	local char = lp and lp.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	for _, parent in ipairs({ root, char }) do
+		if parent then
+			for _, obj in ipairs(parent:GetChildren()) do
+				if obj.Name == "AOTR_TweenBP" or obj.Name == "AOTR_TweenBV" then
+					pcall(function() obj:Destroy() end)
+				end
 			end
 		end
 	end
-end
+end)
 
--- Restore collision if a script left noclip state in a known global backup
-if type(_G.__AOTR_TWEEN_COLLISION_BACKUP) == "table" then
-	for part, canCollide in pairs(_G.__AOTR_TWEEN_COLLISION_BACKUP) do
-		if part and part.Parent then
-			pcall(function() part.CanCollide = canCollide end)
+-- Restore collisions if backup exists
+safe("restore collisions", function()
+	local backup = _G.__AOTR_TWEEN_COLLISION_BACKUP
+	if type(backup) == "table" then
+		for part, canCollide in pairs(backup) do
+			if part and part.Parent then
+				pcall(function() part.CanCollide = canCollide end)
+			end
 		end
+		table.clear(backup)
 	end
-	_G.__AOTR_TWEEN_COLLISION_BACKUP = nil
-	table.insert(stopped, "restored collision backup")
-end
+end)
 
-print("[AOTR-Stop] stopped:")
-for _, line in ipairs(stopped) do
-	print(" -", line)
-end
-if #stopped == 0 then
-	print(" - nothing to stop (no known running flags)")
-end
-
-return stopped
+print("[AOTR-Stop] done. You can load another script now.")

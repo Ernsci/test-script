@@ -3,13 +3,13 @@
 	Run in an executor while in Attack on Titan: Revolution.
 
 	What it does:
-	- Detects broken blades (Blade_# Broken attribute / Transparency == 1 / durability attrs)
-	- Detects empty spare blade sets (HUD "Sets" like "0 / 3" or spare Left_#/Right_# Used/Broken)
-	- Reloads blades: GET("Blades","Reload")
-	- Full reloads when spares are empty: GET("Blades","Full_Reload","Left"/"Right")
-	- Refills at a station when needed: moves to nearest refill station, fires ProximityPrompt (if available),
+	- Reads blade sets from HUD ("X / 3")
+	- Auto reload when sets are 1/3 or 2/3 (normal reload): GET("Blades","Reload")
+	- Refill when sets are 0/3 (station refill + full reload): GET("Blades","Full_Reload","Left"/"Right")
+	- Station refill: moves to nearest refill station, fires ProximityPrompt (if available),
 	  and calls GET("Attacks","Reload", stationPart)
 	- Optional gas/supply refill calls (POST S_Equipment/Equipment/Character/Attacks "Refill")
+	- Broken blade detection is used as fallback when HUD sets are unavailable
 
 	Controls:
 	- _G.AOTR_AUTO_RELOAD = true/false   (toggle loop)
@@ -311,18 +311,54 @@ end
 
 local function needsFullReload(char)
 	char = char or getCharacter()
-	local sets = getBladeSetCount()
-	if type(sets) == "number" and sets <= 0 then
-		local available, found = spareBladesState(char)
-		if found and not available then
-			return true, "sets=0,no-spares"
+	local sets, maxSets, raw = getBladeSetCount()
+	if type(sets) == "number" then
+		-- User rule: refill when 0/3
+		if sets <= 0 then
+			return true, string.format("sets=%s/%s", tostring(sets), tostring(maxSets or "?"))
 		end
-		if not found then
-			-- No spare parts to inspect; trust HUD sets=0
-			return true, "sets=0"
-		end
+		-- 1/3 or 2/3 means normal reload path (not full refill)
+		return false, string.format("sets=%s/%s", tostring(sets), tostring(maxSets or "?"))
 	end
-	return false, "has-spares-or-unknown"
+
+	-- Fallback when HUD sets are unavailable: inspect spare parts
+	local available, found = spareBladesState(char)
+	if found and not available then
+		return true, "no-spares"
+	end
+	return false, "sets-unknown"
+end
+
+local function shouldAutoReload(char)
+	char = char or getCharacter()
+	local sets, maxSets, raw = getBladeSetCount()
+	local broken, why = isBroken(char)
+	local full, reason = needsFullReload(char)
+
+	if type(sets) == "number" then
+		-- Refill when 0/3
+		if sets <= 0 then
+			return true, "refill", reason, broken, why, sets, maxSets
+		end
+		-- Auto reload when 2/3 or 1/3 (and blades are broken)
+		if (sets == 1 or sets == 2) and broken then
+			return true, "reload", reason, broken, why, sets, maxSets
+		end
+		-- If broken but sets count is something unexpected (e.g. 3/3), still reload.
+		if broken then
+			return true, "reload", "broken-but-sets=" .. tostring(sets), broken, why, sets, maxSets
+		end
+		return false, "none", reason, broken, why, sets, maxSets
+	end
+
+	-- HUD unavailable fallback
+	if full then
+		return true, "refill", reason, broken, why, sets, maxSets
+	end
+	if broken then
+		return true, "reload", reason, broken, why, sets, maxSets
+	end
+	return false, "none", reason, broken, why, sets, maxSets
 end
 
 -- Stations ------------------------------------------------------------------
@@ -548,6 +584,9 @@ end
 _G.AOTR_NeedsFullReload = function()
 	return needsFullReload(getCharacter())
 end
+_G.AOTR_ShouldAutoReload = function()
+	return shouldAutoReload(getCharacter())
+end
 _G.AOTR_GetBladeSets = getBladeSetCount
 _G.AOTR_Remotes = {
 	resolve = resolveRemotes,
@@ -588,10 +627,9 @@ task.spawn(function()
 
 			if not _G.AOTR_AUTO_RELOAD then return end
 
-			local broken, why = isBroken()
-			local fullNeeded = needsFullReload()
-			if broken or fullNeeded then
-				log("trigger reload; broken=", tostring(broken), "why=", tostring(why), "fullNeeded=", tostring(fullNeeded))
+			local should, mode, reason, broken, why, sets, maxSets = shouldAutoReload()
+			if should then
+				log(string.format("trigger %s; sets=%s/%s broken=%s why=%s reason=%s", tostring(mode), tostring(sets), tostring(maxSets), tostring(broken), tostring(why), tostring(reason)))
 				performReload(false)
 			end
 		end)

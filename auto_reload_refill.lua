@@ -34,7 +34,7 @@ local CONFIG = {
 	RefillCooldown = 2.0,
 	StationWait = 0.15,
 	MoveToStation = false,     -- refill anywhere by default (no station teleport)
-	UseStationReload = false,  -- when true, also tries station prompt + GET("Attacks","Reload", stationPart)
+	UseStationReload = true,   -- try GET("Attacks","Reload", stationPart) without teleporting
 	UseNearestStation = true,  -- true = nearest; false = safest (farthest from nearest titan)
 	StationKeywords = { "refill", "supply", "supplies", "station", "gastank", "gas tank", "horse", "resupply", "depot" },
 	StationPartKeywords = { "refill", "gastank", "supplystation" },
@@ -539,23 +539,13 @@ local function performReload(force)
 
 	local char = getCharacter()
 
-	-- Optional station refill (disabled by default; user asked for anywhere refill)
-	if CONFIG.UseStationReload or CONFIG.MoveToStation then
-		local station, stations = pickStation()
-		state.station = station
-		if station then
-			log("station selected:", station.part and station.part:GetFullName() or station.position, "distance=", string.format("%.1f", station.distance or -1), "total=", #stations)
-			if CONFIG.MoveToStation then
-				moveToStation(station)
-				task.wait(CONFIG.StationWait)
-			end
-			if CONFIG.UseStationReload then
-				triggerPrompt(station.prompt)
-				doStationReload(station)
-			end
-		else
-			log("no refill station found; using direct remote refill")
-		end
+	-- Try to find a station part (used for Attacks/Reload remote even without teleporting)
+	local station, stations = pickStation()
+	state.station = station
+	if station then
+		log("station found:", station.part and station.part:GetFullName() or tostring(station.position), "distance=", string.format("%.1f", station.distance or -1), "total=", #stations)
+	else
+		log("no refill station found")
 	end
 
 	local full, reason = needsFullReload(char)
@@ -563,12 +553,39 @@ local function performReload(force)
 	if full then
 		-- 0/3: refill anywhere by firing remotes directly
 		pcall(doSupplyRefill)
+
+		-- Try station reload remote without moving (some games accept the station arg remotely)
+		local stationReloadOk = false
+		if station then
+			if CONFIG.MoveToStation then
+				moveToStation(station)
+				task.wait(CONFIG.StationWait)
+			end
+			if CONFIG.UseStationReload or not CONFIG.MoveToStation then
+				triggerPrompt(station.prompt)
+				stationReloadOk = doStationReload(station)
+			end
+		end
+
+		-- Also try common refill part names directly
+		local gasTanks = Workspace:FindFirstChild("Unclimbable")
+		gasTanks = gasTanks and gasTanks:FindFirstChild("Reloads")
+		gasTanks = gasTanks and gasTanks:FindFirstChild("GasTanks")
+		if gasTanks then
+			local refillPart = gasTanks:FindFirstChild("Refill") or gasTanks:FindFirstChildWhichIsA("BasePart")
+			if refillPart then
+				local okRefill = get("Attacks", "Reload", refillPart)
+				log("direct GasTanks refill:", tostring(okRefill), "part=", refillPart:GetFullName())
+				stationReloadOk = stationReloadOk or okRefill
+			end
+		end
+
 		local left, right = doFullReload()
-		ok = left or right
+		ok = left or right or stationReloadOk
 		-- some versions may also need normal reload call
 		local normal = doReloadBlade()
 		state.lastAction = "full_reload_refill"
-		log("0/3 refill/full reload:", "left=", tostring(left), "right=", tostring(right), "normal=", tostring(normal), "reason=", reason)
+		log("0/3 refill/full reload:", "left=", tostring(left), "right=", tostring(right), "normal=", tostring(normal), "stationReload=", tostring(stationReloadOk), "reason=", reason)
 	else
 		-- 1/3 or 2/3: normal reload
 		ok = doReloadBlade()

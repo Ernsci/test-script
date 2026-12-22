@@ -679,7 +679,7 @@ local function isGrabbed()
 	if h.Sit==true and (h:GetState()==Enum.HumanoidStateType.Physics or h:GetState()==Enum.HumanoidStateType.Seated) then
 		return true,"sit-physics"
 	end
-	if h.PlatformStand == true then return true,"platformstand" end
+	-- do NOT treat PlatformStand as grab (can happen during ODM/hover and breaks camera)
 	return false,"none"
 end
 local function breakGrabConstraints()
@@ -756,33 +756,19 @@ local function doEscape(reason)
 	local pressed = pressEscapePrompts()
 	log("escape", tostring(reason), "pressedPrompts=", pressed)
 
-	if not c or not h or not r then return end
-	pcall(function() h.Sit=false; h.PlatformStand=false; h.AutoRotate=true; h.Jump=true end)
-	pcall(function() h:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-	pcall(function() h:ChangeState(Enum.HumanoidStateType.Running) end)
+	-- Prompt-based grab escape (AOTR QTE): match reference behavior (just press keys).
+	-- Avoid camera/physics manipulation while hovering/ODM.
+	if reason == "escape-prompt" or pressed > 0 then
+		return
+	end
 
+	if not c or not h or not r then return end
 	local removed = breakGrabConstraints()
 
-	-- if still stuck to titan model, move character back to workspace
-	pcall(function() if c.Parent ~= Workspace and LP and c.Parent ~= nil then c.Parent = Workspace end end)
-
-	pcall(function()
-		r.AssemblyLinearVelocity = Vector3.zero
-		r.AssemblyAngularVelocity = Vector3.zero
-		r.CFrame = r.CFrame + Vector3.new(0, 12, 0)
-	end)
-
-	-- repeat prompt press + cleanup briefly (grab can persist)
-	task.spawn(function()
-		for _=1,8 do
-			pressEscapePrompts()
-			local cc=getChar(); local hh=getHum(cc); local rr=getRoot(cc)
-			if cc and hh then pcall(function() hh.Sit=false; hh.PlatformStand=false; hh:ChangeState(Enum.HumanoidStateType.GettingUp) end) end
-			breakGrabConstraints()
-			if rr then pcall(function() rr.AssemblyLinearVelocity = Vector3.new(0,20,0) end) end
-			task.wait(0.08)
-		end
-	end)
+	-- Only do light recovery for non-prompt physical grabs.
+	pcall(function() h.Sit=false; h.PlatformStand=false; h.AutoRotate=true end)
+	pcall(function() h:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+	pcall(function() r.AssemblyLinearVelocity = Vector3.zero; r.AssemblyAngularVelocity = Vector3.zero end)
 
 	log("escape done. removed=", removed)
 end
@@ -1313,5 +1299,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27i (all unlocked)", Duration = 4 })
-log("GUI loaded v2026-06-27i (all unlocked)")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27j (all unlocked)", Duration = 4 })
+log("GUI loaded v2026-06-27j (all unlocked)")

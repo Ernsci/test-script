@@ -115,24 +115,22 @@ local function isGrabbed()
 	local r = root(c)
 	if not c or not h or not r then return false, "no-character" end
 
-	-- Common signs
-	if h.Sit == true then
-		-- sit can be normal, but in titan grabs it's common; treat as possible grab
-		-- only when also constrained/attached unusually
+	local pg = LP and LP:FindFirstChildOfClass("PlayerGui")
+	local ui = pg and (pg:FindFirstChild("Interface") or pg)
+	local buttons = ui and ui:FindFirstChild("Buttons")
+	if buttons and #buttons:GetChildren() > 0 then
+		return true, "escape-prompt"
 	end
 
-	-- If character is parented inside Titans/hand-like model
 	local parent = c.Parent
 	if parent and parent ~= Workspace and string.find(string.lower(parent.Name), "titan", 1, true) then
 		return true, "parented-to-titan"
 	end
 
-	-- Grab-like weld/constraint attached to HRP
 	for _, d in ipairs(r:GetChildren()) do
 		if (d:IsA("WeldConstraint") or d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("AlignPosition") or d:IsA("AlignOrientation")) and looksLikeGrabInstance(d) then
 			return true, "grab-constraint:" .. d.Name
 		end
-		-- Any weld to a titan part can indicate grab
 		if d:IsA("WeldConstraint") or d:IsA("Weld") then
 			local p0 = d.Part0
 			local p1 = d.Part1
@@ -141,15 +139,16 @@ local function isGrabbed()
 			if other and titans and other:IsDescendantOf(titans) then
 				return true, "weld-to-titan:" .. tostring(other:GetFullName())
 			end
+			if other and not other:IsDescendantOf(c) then
+				return true, "external-weld:" .. tostring(other.Name)
+			end
 		end
 	end
 
-	-- Humanoid states sometimes used
 	local st = h:GetState()
 	if st == Enum.HumanoidStateType.Physics and h.Sit == true then
 		return true, "sit-physics"
 	end
-
 	return false, "none"
 end
 
@@ -180,6 +179,25 @@ local function breakGrabConstraints()
 	return removed
 end
 
+local function pressEscapePrompts()
+	local pg = LP and LP:FindFirstChildOfClass("PlayerGui")
+	local ui = pg and (pg:FindFirstChild("Interface") or pg)
+	local buttons = ui and ui:FindFirstChild("Buttons")
+	if not buttons then return 0 end
+	local pressed = 0
+	for _,v in ipairs(buttons:GetChildren()) do
+		if v and v.Name ~= "" then
+			local keyName = string.sub(tostring(v.Name), 1, 1)
+			local keyCode = Enum.KeyCode[keyName]
+			if keyCode then
+				pcall(function() VIM:SendKeyEvent(true, keyCode, false, game); task.wait(0.03); VIM:SendKeyEvent(false, keyCode, false, game) end)
+				pressed += 1
+			end
+		end
+	end
+	return pressed
+end
+
 local function doEscape(reason)
 	if (now() - state.lastEscape) < CONFIG.EscapeCooldown then return false end
 	state.lastEscape = now()
@@ -189,12 +207,14 @@ local function doEscape(reason)
 	local r = root(c)
 	if not c or not h or not r then return false end
 
-	log("escape attempt:", tostring(reason))
+	local pressed = pressEscapePrompts()
+	log("escape attempt:", tostring(reason), "pressedPrompts=", pressed)
 
 	if CONFIG.DisableSit then
-		pcall(function() h.Sit = false end)
+		pcall(function() h.Sit = false; h.PlatformStand=false end)
 		pcall(function() h.Jump = true end)
 		pcall(function() h:ChangeState(Enum.HumanoidStateType.Jumping) end)
+		pcall(function() h:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 	end
 
 	local removed = 0
@@ -202,10 +222,20 @@ local function doEscape(reason)
 		removed = breakGrabConstraints()
 	end
 
-	-- small nudge up to break contact
 	pcall(function()
-		r.CFrame = r.CFrame + Vector3.new(0, 8, 0)
-		r.AssemblyLinearVelocity = Vector3.new(0, 60, 0)
+		r.CFrame = r.CFrame + Vector3.new(0, 12, 0)
+		r.AssemblyLinearVelocity = Vector3.new(0, 30, 0)
+	end)
+
+	task.spawn(function()
+		for _=1,8 do
+			pressEscapePrompts()
+			local cc=char(); local hh=hum(cc); local rr=root(cc)
+			if hh then pcall(function() hh.Sit=false; hh.PlatformStand=false; hh:ChangeState(Enum.HumanoidStateType.GettingUp) end) end
+			if CONFIG.BreakGrabWelds then breakGrabConstraints() end
+			if rr then pcall(function() rr.AssemblyLinearVelocity = Vector3.new(0,20,0) end) end
+			task.wait(0.08)
+		end
 	end)
 
 	log("escape done. removed constraints:", removed)
@@ -314,8 +344,7 @@ task.spawn(function()
 			end
 
 			local h = hum()
-			if h and CONFIG.DisableSit and _G.AOTR_ANTIGRAB then
-				-- don't force unsit every frame in normal gameplay; only when likely grabbed
+			if h and _G.AOTR_ANTIGRAB then
 				local grabbed, reason = isGrabbed()
 				if grabbed then
 					log("grab detected:", reason)

@@ -670,6 +670,8 @@ local function pressEscapePrompts()
 					end)
 				end)
 				pressed += 1
+				state._lastEscapeKey = keyName
+				state._lastEscapeBtn = tostring(v.Name)
 			end
 		end
 	end
@@ -681,7 +683,7 @@ local function doEscape(reason)
 	local pressed = pressEscapePrompts()
 	if pressed > 0 then
 		state.lastEscape = now()
-		log("escape", tostring(reason), "pressedPrompts=", pressed)
+		log("escape", tostring(reason), "pressedPrompts=", pressed, "key=", tostring(state._lastEscapeKey), "button=", tostring(state._lastEscapeBtn))
 	end
 end
 local function doUnstuck(reason)
@@ -1208,5 +1210,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27l (all unlocked)", Duration = 4 })
-log("GUI loaded v2026-06-27l (all unlocked)")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27m (all unlocked)", Duration = 4 })
+log("GUI loaded v2026-06-27m (all unlocked)")

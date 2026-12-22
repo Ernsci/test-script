@@ -27,16 +27,15 @@ _G.AOTR_TWEEN_FARM = _G.AOTR_TWEEN_FARM ~= false
 local CONFIG = {
 	-- Tween
 	HeightAboveNape = 25,      -- how high above nape to hold (top of titan)
-	TweenSpeed = 250,          -- max horizontal/overall move speed cap
+	TweenSpeed = 180,          -- studs/sec for CFrame tween
 	NoClip = true,
-	UseTweenMovers = true,     -- true = BodyPosition+BodyVelocity; false = direct CFrame lerp
+	UseTweenMovers = false,    -- false = direct CFrame move (more reliable). true = BodyPosition+BodyVelocity
 
-	-- Attack (M1 / Slash_Release as requested)
-	AttackMode = "Both",       -- "M1" | "SlashRelease" | "Both" | "Register"
+	-- Attack
+	AttackMode = "All",        -- "All" (M1+Slash_Release+Register) | "Register" | "M1" | "SlashRelease" | "Both"
 	HitCooldown = 0.45,        -- seconds between M1 hits
-	HitDistance = 120,         -- max distance from nape to attempt hit
-	DamageFactor = 1.0,        -- used by Register mode (0.1..1.0)
-	AlsoRegisterHitbox = false, -- true = also POST Hitboxes/Register (current contract)
+	HitDistance = 140,         -- max distance from nape to attempt hit
+	DamageFactor = 1.0,        -- 0.1..1.0
 
 	-- Targeting
 	TargetRefresh = 0.25,
@@ -53,6 +52,7 @@ local state = {
 	collisionBackup = {},
 	running = false,
 }
+_G.__AOTR_TWEEN_COLLISION_BACKUP = state.collisionBackup
 
 local function log(...)
 	if CONFIG.Debug then
@@ -255,15 +255,15 @@ local function ensureMovers(root)
 		cleanupTween()
 		local bp = Instance.new("BodyPosition")
 		bp.Name = "AOTR_TweenBP"
-		bp.MaxForce = Vector3.new(0, math.huge, 0)
+		bp.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
 		bp.D = 1000
-		bp.P = 1000
+		bp.P = 10000
 		bp.Position = root.Position
 		bp.Parent = root
 
 		local bv = Instance.new("BodyVelocity")
 		bv.Name = "AOTR_TweenBV"
-		bv.MaxForce = Vector3.new(8500, 8500, 8500)
+		bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
 		bv.P = 1250
 		bv.Velocity = Vector3.zero
 		bv.Parent = root
@@ -274,7 +274,7 @@ local function ensureMovers(root)
 	end
 end
 
-local function moveAboveNape(target)
+local function moveAboveNape(target, dt)
 	local char = getCharacter()
 	local root = getRoot(char)
 	local hum = getHumanoid(char)
@@ -282,7 +282,10 @@ local function moveAboveNape(target)
 	if not target or not target.nape or not target.nape.Parent then return false end
 
 	local napePos = target.nape.Position
-	local desired = Vector3.new(napePos.X, napePos.Y + CONFIG.HeightAboveNape, napePos.Z)
+	local desired = napePos + Vector3.new(0, CONFIG.HeightAboveNape, 0)
+
+	-- face the nape while floating above it
+	local lookAt = CFrame.lookAt(desired, napePos)
 
 	if CONFIG.UseTweenMovers then
 		ensureMovers(root)
@@ -290,15 +293,29 @@ local function moveAboveNape(target)
 		local delta = desired - root.Position
 		local dist = delta.Magnitude
 		if dist > 1 then
-			local speed = math.min(dist * 8, CONFIG.TweenSpeed)
+			local speed = math.min(dist * 6, CONFIG.TweenSpeed)
 			state.bv.Velocity = (delta / dist) * speed
 		else
 			state.bv.Velocity = Vector3.zero
 		end
+		root.CFrame = lookAt
 	else
-		local alpha = math.clamp((CONFIG.TweenSpeed / 60) * 0.016 / math.max(1, (root.Position - desired).Magnitude), 0, 1)
-		if alpha <= 0 then alpha = 1 end
-		root.CFrame = root.CFrame:Lerp(CFrame.new(desired), alpha)
+		-- cleanup movers when using CFrame mode
+		if state.bp or state.bv then
+			if state.bp then pcall(function() state.bp:Destroy() end) end
+			if state.bv then pcall(function() state.bv:Destroy() end) end
+			state.bp, state.bv, state.root = nil, nil, nil
+		end
+		local delta = desired - root.Position
+		local dist = delta.Magnitude
+		local step = math.min(dist, (CONFIG.TweenSpeed * (dt or 0.05)))
+		if dist > 0.5 then
+			local nextPos = root.Position + (delta.Unit * step)
+			root.CFrame = CFrame.lookAt(nextPos, napePos)
+		else
+			root.CFrame = lookAt
+		end
+		root.AssemblyLinearVelocity = Vector3.zero
 	end
 
 	if CONFIG.NoClip then
@@ -317,29 +334,24 @@ local function doM1Hit(nape)
 	local mode = CONFIG.AttackMode
 	local did = false
 
-	if mode == "M1" or mode == "Both" then
-		-- User-requested: M1 / Slash_Release
-		did = post("Attacks", "M1") or did
-	end
-	if mode == "SlashRelease" or mode == "Both" then
-		did = post("Attacks", "Slash_Release") or did
-	end
-	if mode == "Register" then
-		-- Current contract fallback: slash + register + end (1 hit)
+	-- Reliable 1-hit contract (slash start -> register nape -> slash end)
+	local function doRegister()
+		if not (nape and nape.Parent) then return false end
 		post("Attacks", "Slash", true)
-		if nape and nape.Parent then
-			local factor = math.clamp(tonumber(CONFIG.DamageFactor) or 1, 0.1, 1)
-			post("Hitboxes", "Register", nape, factor)
-		end
+		local factor = math.clamp(tonumber(CONFIG.DamageFactor) or 1, 0.1, 1)
+		local ok = post("Hitboxes", "Register", nape, factor)
 		post("Attacks", "Slash", false)
-		did = true
+		return ok ~= false
 	end
 
-	-- If M1/SlashRelease mode was used, also register hitbox for reliability (one extra call, same target)
-	-- Keep this off by default to respect "m1 attack the slash release" request; enable by setting CONFIG.AlsoRegisterHitbox=true
-	if CONFIG.AlsoRegisterHitbox and nape and nape.Parent and mode ~= "Register" then
-		local factor = math.clamp(tonumber(CONFIG.DamageFactor) or 1, 0.1, 1)
-		post("Hitboxes", "Register", nape, factor)
+	if mode == "M1" or mode == "Both" or mode == "All" then
+		did = post("Attacks", "M1") or did
+	end
+	if mode == "SlashRelease" or mode == "Both" or mode == "All" then
+		did = post("Attacks", "Slash_Release") or did
+	end
+	if mode == "Register" or mode == "All" or CONFIG.AlsoRegisterHitbox then
+		did = doRegister() or did
 	end
 
 	return did
@@ -378,10 +390,13 @@ log("Mode=", CONFIG.AttackMode, "HeightAboveNape=", CONFIG.HeightAboveNape, "Hit
 log("RightAlt toggles. _G.AOTR_TweenFarmStop() to stop.")
 
 task.spawn(function()
+	local last = now()
 	while _G.__AOTR_TWEEN_FARM_RUNNING do
+		local dt = now() - last
+		last = now()
 		local ok, err = pcall(function()
 			if not _G.AOTR_TWEEN_FARM then
-				if state.bp or state.bv then cleanupTween() end
+				if state.bp or state.bv or next(state.collisionBackup) ~= nil then cleanupTween() end
 				state.target = nil
 				return
 			end
@@ -395,10 +410,24 @@ task.spawn(function()
 				return
 			end
 
-			if not state.target or not state.target.model or not state.target.model.Parent or not isAlive(state.target.model, state.target.nape) then
-				state.target = pickTarget()
-				if state.target then
-					log("target:", state.target.model.Name, "dist=", string.format("%.1f", state.target.dist or 0))
+			if CONFIG.NoClip then
+				disableCollisions(char)
+			end
+
+			if (now() - state.lastScan) >= CONFIG.TargetRefresh or not state.target or not state.target.model or not state.target.model.Parent or not isAlive(state.target.model, state.target.nape) then
+				state.lastScan = now()
+				local newTarget = pickTarget()
+				if newTarget then
+					if not state.target or state.target.model ~= newTarget.model then
+						log("target:", newTarget.model.Name, "dist=", string.format("%.1f", newTarget.dist or 0))
+					end
+					state.target = newTarget
+				else
+					if state.target ~= nil or (now() - (state.lastNoTargetLog or 0)) > 3 then
+						log("no titan target found")
+						state.lastNoTargetLog = now()
+					end
+					state.target = nil
 				end
 			else
 				-- refresh nape ref
@@ -409,24 +438,24 @@ task.spawn(function()
 
 			local target = state.target
 			if not target or not target.nape or not target.nape.Parent then
-				cleanupTween()
 				return
 			end
 
-			moveAboveNape(target)
+			moveAboveNape(target, dt)
 
 			local dist = (target.nape.Position - root.Position).Magnitude
 			if dist <= CONFIG.HitDistance and (now() - state.lastHit) >= CONFIG.HitCooldown then
 				state.lastHit = now()
 				local did = doM1Hit(target.nape)
-				log("M1 hit sent:", tostring(did), "target=", target.model.Name, "dist=", string.format("%.1f", dist))
+				log("hit sent:", tostring(did), "mode=", CONFIG.AttackMode, "target=", target.model.Name, "dist=", string.format("%.1f", dist))
 			end
 		end)
 		if not ok then
 			warnf("loop error:", err)
 		end
-		task.wait(0.05)
+		task.wait(0.03)
 	end
+	cleanupTween()
 end)
 
 return {

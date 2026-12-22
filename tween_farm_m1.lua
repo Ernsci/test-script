@@ -23,11 +23,15 @@ local UIS = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
 
 _G.AOTR_TWEEN_FARM = _G.AOTR_TWEEN_FARM ~= false
+_G.AOTR_TWEEN_STYLE = _G.AOTR_TWEEN_STYLE or "Slow" -- "Slow" | "Fast"
 
 local CONFIG = {
 	-- Tween
 	HeightAboveNape = 45,      -- how high above nape to hold (top of titan)
-	TweenSpeed = 180,          -- studs/sec for CFrame tween
+	TweenStyle = "Slow",      -- "Slow" | "Fast" (toggleable for GUI later)
+	TweenSpeedSlow = 70,       -- studs/sec
+	TweenSpeedFast = 180,      -- studs/sec
+	TweenSpeed = 70,           -- active speed (auto-set from TweenStyle)
 	NoClip = true,
 	UseTweenMovers = false,    -- false = direct CFrame move (more reliable). true = BodyPosition+BodyVelocity
 
@@ -277,6 +281,14 @@ local function ensureMovers(root)
 	end
 end
 
+local function getTweenSpeed()
+	local style = tostring(_G.AOTR_TWEEN_STYLE or CONFIG.TweenStyle or "Slow")
+	if string.lower(style) == "fast" then
+		return tonumber(CONFIG.TweenSpeedFast) or 180
+	end
+	return tonumber(CONFIG.TweenSpeedSlow) or 70
+end
+
 local function moveAboveNape(target, dt)
 	local char = getCharacter()
 	local root = getRoot(char)
@@ -286,6 +298,8 @@ local function moveAboveNape(target, dt)
 
 	local napePos = target.nape.Position
 	local desired = napePos + Vector3.new(0, CONFIG.HeightAboveNape, 0)
+	local speed = getTweenSpeed()
+	CONFIG.TweenSpeed = speed
 
 	-- face the nape while floating above it
 	local lookAt = CFrame.lookAt(desired, napePos)
@@ -296,12 +310,13 @@ local function moveAboveNape(target, dt)
 		local delta = desired - root.Position
 		local dist = delta.Magnitude
 		if dist > 1 then
-			local speed = math.min(dist * 6, CONFIG.TweenSpeed)
-			state.bv.Velocity = (delta / dist) * speed
+			local moveSpeed = math.min(dist * 4, speed)
+			state.bv.Velocity = (delta / dist) * moveSpeed
 		else
 			state.bv.Velocity = Vector3.zero
 		end
-		root.CFrame = lookAt
+		-- smooth facing
+		root.CFrame = root.CFrame:Lerp(lookAt, math.clamp((dt or 0.03) * 8, 0, 1))
 	else
 		-- cleanup movers when using CFrame mode
 		if state.bp or state.bv then
@@ -311,12 +326,14 @@ local function moveAboveNape(target, dt)
 		end
 		local delta = desired - root.Position
 		local dist = delta.Magnitude
-		local step = math.min(dist, (CONFIG.TweenSpeed * (dt or 0.05)))
-		if dist > 0.5 then
+		local step = math.min(dist, (speed * math.clamp(dt or 0.03, 0.01, 0.05)))
+		if dist > 0.25 then
 			local nextPos = root.Position + (delta.Unit * step)
-			root.CFrame = CFrame.lookAt(nextPos, napePos)
+			local targetCf = CFrame.lookAt(nextPos, napePos)
+			-- smooth lerp to avoid flicker/snapping
+			root.CFrame = root.CFrame:Lerp(targetCf, math.clamp((dt or 0.03) * 10, 0, 1))
 		else
-			root.CFrame = lookAt
+			root.CFrame = root.CFrame:Lerp(lookAt, math.clamp((dt or 0.03) * 10, 0, 1))
 		end
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
@@ -414,7 +431,8 @@ _G.__AOTR_TWEEN_FARM_RUNNING = true
 resolveRemotes(true)
 log("loaded. AOTR_TWEEN_FARM=", _G.AOTR_TWEEN_FARM)
 log("POST=", postRemote and postRemote:GetFullName() or "nil")
-log("Mode=", CONFIG.AttackMode, "HeightAboveNape=", CONFIG.HeightAboveNape, "HitCooldown=", CONFIG.HitCooldown)
+log("Mode=", CONFIG.AttackMode, "HeightAboveNape=", CONFIG.HeightAboveNape, "HitCooldown=", CONFIG.HitCooldown, "TweenStyle=", tostring(_G.AOTR_TWEEN_STYLE))
+log("Set _G.AOTR_TWEEN_STYLE = \"Slow\" or \"Fast\" to toggle speed.")
 log("RightAlt toggles. _G.AOTR_TweenFarmStop() to stop.")
 
 task.spawn(function()

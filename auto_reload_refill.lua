@@ -361,7 +361,11 @@ local function shouldAutoReload(char)
 		if (sets == 1 or sets == 2) and broken then
 			return true, "reload", reason, broken, why, sets, maxSets
 		end
-		-- If broken but sets count is something unexpected (e.g. 3/3), still reload.
+		-- If sets are full (3/3), don't reload (prevents wasting a fresh refill)
+		if type(maxSets) == "number" and sets >= maxSets then
+			return false, "none", "sets-full", broken, why, sets, maxSets
+		end
+		-- If broken but sets count is unexpected (not 0/1/2/3), allow reload.
 		if broken then
 			return true, "reload", "broken-but-sets=" .. tostring(sets), broken, why, sets, maxSets
 		end
@@ -600,6 +604,8 @@ local function performReload(force)
 		local left, right = doFullReload()
 		ok = left or right or stationReloadOk
 		state.lastAction = "full_reload_refill"
+		-- prevent immediate follow-up reload from wasting a fresh 3/3
+		state.lastReload = now() + 2.5
 		log("0/3 refill/full reload:", "left=", tostring(left), "right=", tostring(right), "stationReload=", tostring(stationReloadOk), "reason=", reason)
 	else
 		-- 1/3 or 2/3: normal reload

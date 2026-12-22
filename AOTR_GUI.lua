@@ -401,17 +401,17 @@ local function performReload(force)
 		if gasTanks then local refillPart=gasTanks:FindFirstChild("Refill") or gasTanks:FindFirstChildWhichIsA("BasePart"); if refillPart then pcall(function() get("Attacks","Reload",refillPart) end) end end
 
 		local l,r=doFullReload()
-		state.lastReload = now()+3
+		state.lastReload = now()+1.5
 		state.lastReloadAction = {time=now(), mode="refill", sets=sets, broken=broken}
-		-- After refill, blades may still be broken/not equipped. Do ONE equip reload after delay.
+		-- After refill, blades may still be broken/not equipped. Do ONE equip reload after short delay.
 		-- This usually results in 3/3 -> 2/3, which is normal game behavior.
-		task.delay(0.6, function()
+		task.delay(0.15, function()
 			pcall(function()
 				local sets2,max2 = getBladeSetCount()
 				local broken2 = select(1, isBroken())
 				if (type(sets2)=="number" and sets2 > 0) and broken2 then
 					local okEquip = doReloadBlade()
-					state.lastReload = now()+2
+					state.lastReload = now()+1
 					state.lastReloadAction = {time=now(), mode="post-refill-equip", sets=sets2, broken=broken2}
 					log("post-refill equip reload", tostring(okEquip), "setsBefore=", tostring(sets2).."/"..tostring(max2))
 				end
@@ -1198,5 +1198,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27d", Duration = 4 })
-log("GUI loaded v2026-06-27d")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27e", Duration = 4 })
+log("GUI loaded v2026-06-27e")

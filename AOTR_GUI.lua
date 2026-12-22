@@ -959,8 +959,8 @@ end)
 -- =========================
 -- Premium gate (client-side). Executor Lua cannot be made truly secure; this only adds basic friction.
 local PREMIUM_KEY_HASH = 1768158639 -- replace with djb2 hash of your own key
-local premiumUnlocked = false
-local premiumBuilt = false
+local premiumUnlocked = true
+local premiumBuilt = true
 local premiumAttempts = 0
 local premiumLockedUntil = 0
 
@@ -1049,7 +1049,7 @@ TweenSection:Toggle({
 	Callback = function(v) TweenCfg.AutoUnstuck = v end
 })
 
-local FastFarmLocked = MainTab:Section({ Title = "Fast Farm (Ripper) [Premium]", Opened = false })
+local FastFarmLocked = MainTab:Section({ Title = "Fast Farm (Ripper)", Opened = false })
 local fastFarmLockedPara = FastFarmLocked:Paragraph({
 	Title = "Locked",
 	Desc = "Enter the premium key in Settings to unlock Fast Farm."
@@ -1246,57 +1246,13 @@ local function buildUnstuckPremium()
 end
 
 -- ========== SETTINGS / PREMIUM KEY ==========
-local PremiumLock = SettingsTab:Section({ Title = "Premium Key", Opened = true })
-local premiumDesc = PremiumLock:Paragraph({
-	Title = "Premium",
-	Desc = "Enter key to unlock: Fast Farm (Ripper), Auto Retry, Anti-Grab/Escape, Auto Unstuck."
-})
-local keyValue = ""
-local keyInput = PremiumLock:Input({
-	Title = "Key",
-	Desc = "Enter premium key",
-	Placeholder = "key...",
-	Callback = function(v) keyValue = tostring(v or "") end
-})
-local unlockBtn
-unlockBtn = PremiumLock:Button({
-	Title = "Unlock Premium",
-	Callback = function()
-		if premiumBuilt then return end
-		if now() < premiumLockedUntil then
-			local waitSec = math.ceil(premiumLockedUntil - now())
-			WindUI:Notify({ Title = "AZ-AOTR", Content = "Too many attempts. Try again in " .. tostring(waitSec) .. "s", Duration = 3 })
-			return
-		end
-		local entered = string.gsub(tostring(keyValue or ""), "^%s*(.-)%s*$", "%1")
-		if entered == "" then
-			WindUI:Notify({ Title = "AZ-AOTR", Content = "Enter a key first", Duration = 2 })
-			return
-		end
-		if djb2(entered) == PREMIUM_KEY_HASH then
-			premiumUnlocked = true
-			premiumBuilt = true
-			premiumAttempts = 0
-			log("Premium unlocked")
-			-- hide key UI
-			pcall(function() if keyInput and keyInput.Destroy then keyInput:Destroy() end end)
-			pcall(function() if unlockBtn and unlockBtn.Destroy then unlockBtn:Destroy() end end)
-			pcall(function() if premiumDesc and premiumDesc.Destroy then premiumDesc:Destroy() end end)
-			pcall(function() PremiumLock:Paragraph({ Title = "Premium Unlocked", Desc = "Premium features are now available in Main/Automation/Safety tabs." }) end)
-			-- show premium features
-			buildFastFarmPremium()
-			buildRetryPremium()
-			buildSafetyPremium()
-			buildUnstuckPremium()
-			WindUI:Notify({ Title = "AZ-AOTR", Content = "Premium unlocked. Features added.", Duration = 4 })
-		else
-			premiumAttempts += 1
-			local delay = math.min(30, premiumAttempts * 2)
-			premiumLockedUntil = now() + delay
-			WindUI:Notify({ Title = "AZ-AOTR", Content = "Wrong key (" .. tostring(premiumAttempts) .. ") - wait " .. tostring(delay) .. "s", Duration = 3 })
-		end
-	end
-})
+-- Premium gate disabled for testing (all features unlocked)
+pcall(function()
+	buildFastFarmPremium()
+	buildRetryPremium()
+	buildSafetyPremium()
+	buildUnstuckPremium()
+end)
 
 local WebhookSection = SettingsTab:Section({ Title = "Webhook Logs", Opened = false })
 WebhookSection:Input({
@@ -1357,5 +1313,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27h", Duration = 4 })
-log("GUI loaded v2026-06-27h")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27i (all unlocked)", Duration = 4 })
+log("GUI loaded v2026-06-27i (all unlocked)")

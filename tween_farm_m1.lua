@@ -37,8 +37,8 @@ local CONFIG = {
 	HitDistance = 160,         -- max distance from nape to attempt hit
 	DamageFactor = 1.0,        -- 0.1..1.0
 	UseM1Click = true,         -- also simulate left mouse click (M1) for slash
-	HitVelocityBoost = 220,    -- quick speed burst before M1 to help hit register
-	HitVelocityTime = 0.12,    -- seconds to apply velocity burst before hit
+	HitVelocityBoost = 120,    -- quick speed burst before M1 to help hit register
+	HitVelocityTime = 0.08,    -- seconds to apply velocity burst before hit
 
 	-- Targeting
 	TargetRefresh = 0.25,
@@ -475,21 +475,31 @@ task.spawn(function()
 			if dist <= CONFIG.HitDistance and (now() - state.lastHit) >= CONFIG.HitCooldown then
 				state.lastHit = now()
 
-				-- Quick velocity burst toward nape to help M1 register
+				-- Quick velocity burst (momentum) to help M1 register, but stay above nape
 				local boost = tonumber(CONFIG.HitVelocityBoost) or 0
 				local boostTime = tonumber(CONFIG.HitVelocityTime) or 0
 				if boost > 0 and boostTime > 0 and target.nape and target.nape.Parent and root and root.Parent then
-					local dir = (target.nape.Position - root.Position)
+					local aboveNape = target.nape.Position + Vector3.new(0, CONFIG.HeightAboveNape, 0)
+					local dir = (aboveNape - root.Position)
 					if dir.Magnitude > 0.1 then
 						dir = dir.Unit
 					else
 						dir = root.CFrame.LookVector
 					end
-					root.AssemblyLinearVelocity = dir * boost
+					-- keep burst mostly horizontal/above, not diving into titan
+					dir = Vector3.new(dir.X, math.max(dir.Y, 0), dir.Z)
+					if dir.Magnitude < 0.1 then
+						dir = root.CFrame.LookVector
+					else
+						dir = dir.Unit
+					end
+					local vel = dir * boost
+					root.AssemblyLinearVelocity = vel
 					if state.bv and state.bv.Parent then
-						state.bv.Velocity = dir * boost
+						state.bv.Velocity = vel
 					end
 					task.wait(boostTime)
+					root.AssemblyLinearVelocity = Vector3.zero
 				end
 
 				local did = doM1Hit(target.nape)

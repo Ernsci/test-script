@@ -277,7 +277,12 @@ end
 -- =========================
 -- Reload / Refill
 -- =========================
-local ReloadCfg = { AutoReload=true, AutoRefill=false, ReloadCooldown=1.0, RefillCooldown=2.0, MoveToStation=false, UseStationReload=true, StationKeywords={"refill","supply","supplies","station","gastank","gas tank","horse","resupply","depot"}, StationPartKeywords={"refill","gastank","supplystation"} }
+local ReloadCfg = { AutoReload=true, AutoRefill=false, ReloadCooldown=1.0, RefillCooldown=2.0, MoveToStation=true, UseStationReload=true, StationKeywords={"refill","supply","supplies","station","gastank","gas tank","horse","resupply","depot"}, StationPartKeywords={"refill","gastank","supplystation"} }
+state.refillMode = false
+state.lastStationRemote = 0
+state.lastStationCheck = 0
+state.cachedStation = nil
+
 local function findByBracketPath(root,path)
 	if not root then return nil end
 	local node=root; local i=1
@@ -358,21 +363,53 @@ local function shouldAutoReload(c)
 	if broken then return true,"reload",broken,why,sets,maxSets end
 	return false,"none",broken,why,sets,maxSets
 end
+local function getGasStationPart()
+	-- free.luau style: tallest GasTanks/Refill (y>=0)
+	if (now() - (state.lastStationCheck or 0)) < 2 and state.cachedStation and state.cachedStation.Parent then
+		return state.cachedStation
+	end
+	state.lastStationCheck = now()
+	local tallest = -math.huge
+	local best = nil
+	for _, desc in ipairs(Workspace:GetDescendants()) do
+		if desc.Name == "GasTanks" then
+			local refill = desc:FindFirstChild("Refill")
+			if refill and refill:IsA("BasePart") then
+				local y = refill.Position.Y
+				if y >= 0 and y >= tallest then
+					tallest = y
+					best = refill
+				end
+			end
+		end
+	end
+	state.cachedStation = best
+	return best
+end
+
 local function collectStations()
 	local stations,seen={},{}; local r=getRoot()
+	local gas = getGasStationPart()
+	if gas then table.insert(stations,{prompt=nil,part=gas,position=gas.Position,distance=r and (gas.Position-r.Position).Magnitude or math.huge,source="gas"}) end
 	for _,obj in ipairs(Workspace:GetDescendants()) do
 		if obj:IsA("ProximityPrompt") then
 			local hay=string.lower(obj.Name.." "..tostring(obj.ActionText).." "..tostring(obj.ObjectText))
 			local match=false; for _,kw in ipairs(ReloadCfg.StationKeywords) do if string.find(hay,kw,1,true) then match=true break end end
 			if match then local parent=obj.Parent; local pos,part
 				if parent and parent:IsA("BasePart") then pos=parent.Position; part=parent elseif parent and parent:IsA("Model") then pos=parent:GetPivot().Position; part=parent.PrimaryPart or parent:FindFirstChildWhichIsA("BasePart",true) end
-				if pos then local key=tostring(part or obj)..math.floor(pos.X)..math.floor(pos.Z); if not seen[key] then seen[key]=true; table.insert(stations,{prompt=obj,part=part,position=pos,distance=r and (pos-r.Position).Magnitude or math.huge}) end end
+				if pos then local key=tostring(part or obj)..math.floor(pos.X)..math.floor(pos.Z); if not seen[key] then seen[key]=true; table.insert(stations,{prompt=obj,part=part,position=pos,distance=r and (pos-r.Position).Magnitude or math.huge,source="prompt"}) end end
 			end
 		end
 	end
 	return stations
 end
-local function pickStation() local s=collectStations(); if #s==0 then return nil end; local best=s[1]; for i=2,#s do if s[i].distance<best.distance then best=s[i] end end; return best end
+local function pickStation()
+	local gas = getGasStationPart()
+	if gas then
+		local r=getRoot(); return {prompt=nil,part=gas,position=gas.Position,distance=r and (gas.Position-r.Position).Magnitude or math.huge,source="gas"}
+	end
+	local s=collectStations(); if #s==0 then return nil end; local best=s[1]; for i=2,#s do if s[i].distance<best.distance then best=s[i] end end; return best
+end
 local function doSupplyRefill() post("S_Equipment","Refill"); post("Equipment","Refill"); post("Character","Refill"); post("Attacks","Refill") end
 local function doReloadBlade() return get("Blades","Reload") end
 local function doFullReload() local l=get("Blades","Full_Reload","Left"); local r=get("Blades","Full_Reload","Right"); return l,r end
@@ -611,6 +648,7 @@ _G.AOTR_GUI_Stop = function()
 	_G.__AOTR_GUI_RUNNING = false
 	state.running.fastFarm=false; state.running.reload=false; state.running.retry=false; state.running.tweenFarm=false; state.running.autoSkip=false
 	SafetyCfg.AntiGrab=false; SafetyCfg.AutoUnstuck=false
+	state.refillMode=false
 	cleanupFarmNapes(); cleanupTweenFarm()
 	log("GUI stopped")
 end
@@ -633,6 +671,33 @@ task.spawn(function()
 			if state.running.tweenFarm then
 				local c=getChar(); local r=getRoot(c); local h=getHum(c)
 				if c and r and h and h.Health>0 then
+					-- Refill mode (free.luau style): go to station and call Attacks/Reload(station) until refilled
+					if state.refillMode then
+						local station = pickStation()
+						if station and station.part and station.part.Parent then
+							local finalpos = station.position + Vector3.new(0, 10, 0)
+							local toTarget = finalpos - r.Position
+							local dist = toTarget.Magnitude
+							local dir = dist > 0.01 and (toTarget / dist) or Vector3.zero
+							local speed = math.clamp(dist * 10, 0, tonumber(TweenCfg.MaxSpeed) or 900)
+							r.AssemblyLinearVelocity = dir * speed
+							r.AssemblyAngularVelocity = Vector3.zero
+							if TweenCfg.NoClip then disableCollisions(c) end
+							if (now() - (state.lastStationRemote or 0)) >= 4 then
+								state.lastStationRemote = now()
+								local ok = get("Attacks","Reload", station.part)
+								log("refill station reload", tostring(ok), "dist=", string.format("%.1f", dist), "station=", station.part:GetFullName())
+							end
+							if (now() - (state.lastRefillMoveLog or 0)) > 2 then
+								state.lastRefillMoveLog = now()
+								log("refill moving to station", "dist=", string.format("%.1f", dist))
+							end
+						else
+							if (now()-(state.lastNoTargetLog or 0))>3 then log("refill: no station found"); state.lastNoTargetLog=now() end
+						end
+						return
+					end
+
 					local retargetEvery = tonumber(TweenCfg.RetargetSeconds) or 0.15
 					if (now()-tweenState.lastScan) >= retargetEvery or not tweenState.target or not tweenState.target.model or not tweenState.target.model.Parent or not titanAlive(tweenState.target.model, tweenState.target.nape) then
 						tweenState.lastScan = now()
@@ -679,6 +744,14 @@ task.spawn(function()
 					if state.lastSeenSetsKey ~= key then
 						log("SETS", tostring(state.lastSeenSetsKey or "nil"), "->", key)
 						state.lastSeenSetsKey = key
+						if setsNow > 0 and state.refillMode then
+							state.refillMode = false
+							log("refill complete, sets=", key)
+						end
+					end
+					-- clear refill mode once we have blades
+					if setsNow > 0 then
+						state.refillMode = false
 					end
 				end
 				-- periodic supply refill intentionally not auto-run here (it can reset blade sets to 3/3)
@@ -691,7 +764,26 @@ task.spawn(function()
 							state.lastAutoLogKey = tostring(mode)..tostring(sets)..tostring(broken)
 							log("auto",mode,"sets=",tostring(sets).."/"..tostring(maxSets),"broken=",tostring(broken),"why=",tostring(why))
 						end
-						performReload(false)
+						if mode == "refill" then
+							-- free.luau style: enter refill mode; tween loop will travel to station and call Attacks/Reload.
+							if not state.refillMode then
+								state.refillMode = true
+								state.lastStationRemote = 0
+								log("refill mode ON (go to station)")
+								-- one initial full reload attempt (safe, non-blocking)
+								task.spawn(function() pcall(doFullReload) end)
+							end
+							-- If tween farm is not running, do a fallback remote attempt (no movement possible).
+							if not state.running.tweenFarm then
+								performReload(false)
+							end
+						else
+							state.refillMode = false
+							performReload(false)
+						end
+					else
+						-- no refill/reload needed
+						if type(sets)=="number" and sets>0 then state.refillMode=false end
 					end
 				end
 			end
@@ -771,7 +863,7 @@ TweenSection:Toggle({
 	Default = false,
 	Callback = function(v)
 		state.running.tweenFarm = v
-		if not v then cleanupTweenFarm() end
+		if not v then cleanupTweenFarm(); state.refillMode=false end
 		log("Tween Farm:", v)
 	end
 })
@@ -1059,5 +1151,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27n (tween farm = free.luau orbit, all unlocked)", Duration = 4 })
-log("GUI loaded v2026-06-27n (tween farm = free.luau orbit, all unlocked)")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27o (free.luau orbit + station-travel refill, all unlocked)", Duration = 4 })
+log("GUI loaded v2026-06-27o (free.luau orbit + station-travel refill, all unlocked)")

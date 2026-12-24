@@ -10978,6 +10978,63 @@ local ok4, ok5 = xpcall(function(...)
 				end
 				return tostring(item) .. " / endless"
 			end
+			local function azFindRetryButton(guiRoot)
+				-- My (AOTR_GUI) retry finder: explicit path first, then fallback scan
+				local okP, p = pcall(function()
+					return Players.LocalPlayer.PlayerGui.Interface.Rewards.Main.Info.Main.Buttons.Retry
+				end)
+				if okP and p then return p end
+				local roots = {}
+				if guiRoot then roots[#roots+1] = guiRoot end
+				local lp = Players.LocalPlayer
+				local pg = lp and lp:FindFirstChild("PlayerGui")
+				if pg then roots[#roots+1] = pg end
+				for _, root in ipairs(roots) do
+					for _, d in ipairs(root:GetDescendants()) do
+						if d:IsA("TextButton") then
+							local n = string.lower(d.Name)
+							local t = string.lower((d.Text or ""))
+							if n == "retry" or t == "retry" or t == "retornar" or t:find("retry",1,true) then
+								return d
+							end
+						end
+					end
+				end
+				-- final fallback: old scan by text pattern
+				return walkDescendants(guiRoot or (Players.LocalPlayer and Players.LocalPlayer:FindFirstChild("PlayerGui")), "^RETRY")
+			end
+
+			local function azClickGui(btn)
+				if not btn then return false end
+				local clicked = false
+				pcall(function()
+					if typeof(firesignal) == "function" and btn.Activated then
+						firesignal(btn.Activated)
+						clicked = true
+					end
+				end)
+				if not clicked then
+					pcall(function()
+						if typeof(getconnections) == "function" and btn.Activated then
+							for _, c in ipairs(getconnections(btn.Activated)) do
+								if c.Fire then c:Fire() clicked = true end
+							end
+						end
+					end)
+				end
+				pcall(function()
+					local cam = workspace.CurrentCamera
+					local inset = game:GetService("GuiService"):GetGuiInset()
+					local pos = btn.AbsolutePosition + (btn.AbsoluteSize / 2) + inset
+					local vim = game:GetService("VirtualInputManager")
+					vim:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
+					task.wait(0.03)
+					vim:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+					clicked = true
+				end)
+				return clicked
+			end
+
 			local function cb(key)
 				if copy >= map and cfg > 0 and os.clock() - cfg >= state then
 					copy = 0
@@ -10986,7 +11043,7 @@ local ok4, ok5 = xpcall(function(...)
 					apply("Retry sent - waiting for the game")
 					return
 				end
-				local data = walkDescendants(key, "^RETRY")
+				local data = azFindRetryButton(key)
 				if not data then
 					apply("Retry button not found")
 					return
@@ -11004,17 +11061,22 @@ local ok4, ok5 = xpcall(function(...)
 				copy += 1
 				cfg = os.clock()
 				apply("Clicking Retry... (" .. applySetting(Settings.RetryDone + (list and 0 or 1)) .. ")")
-				local tmp, cur = isFirstAncestorOfClass(data, copy)
+				local tmp = azClickGui(data)
 				if FarmModule.Debug then
-					Hub.dbg("[AZ AOTR v2] Retry click:", tmp, cur)
+					Hub.dbg("[AZ AOTR v2] Retry click:", tmp, data and data:GetFullName())
 				end
+				-- also fire retry remote (my AOTR_GUI behavior)
+				pcall(function()
+					local rem = getRemote or postRemote
+					if rem then callRemote(rem, "Functions", "Retry", "Add") end
+				end)
 				if not tmp then
-					apply("Retry click failed: " .. tostring(cur))
+					apply("Retry click failed: no click method")
 					return
 				end
 				task.wait(1)
-				local res = walkDescendants(key, "^RETRY")
-				local found = res and tonumber((run(res):match("(%d+)%s*/%s*%d+")))
+				local res = azFindRetryButton(key)
+				local found = res and tonumber((tostring(run(res)):match("(%d+)%s*/%s*%d+")))
 				local val = (not res) or (found and prev and found > prev)
 				if val then
 					copy = map

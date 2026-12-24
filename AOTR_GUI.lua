@@ -26,6 +26,7 @@ local Window = WindUI:CreateWindow({
 	Icon = "rbxassetid://4483345998",
 	NewElements = true,
 	HideSearchBar = false,
+	Transparent = false,
 	OpenButton = {
 		Title = "AZ-AOTR",
 		CornerRadius = UDim.new(1, 0),
@@ -36,6 +37,9 @@ local Window = WindUI:CreateWindow({
 		Scale = 0.5,
 	},
 })
+
+pcall(function() WindUI.Transparent = false end)
+pcall(function() WindUI.TransparencyValue = 0 end)
 
 -- tabs created in UI wiring section
 
@@ -1185,5 +1189,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27q (tween target/move/hit same as free.luau)", Duration = 4 })
-log("GUI loaded v2026-06-27q (tween target/move/hit same as free.luau)")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27r (pc hover fix + free.luau tween)", Duration = 4 })
+log("GUI loaded v2026-06-27r (pc hover fix + free.luau tween)")

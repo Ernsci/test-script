@@ -2901,2426 +2901,477 @@ local ok4, ok5 = xpcall(function(...)
 		end
 		return type(cur) == "string" and cur or nil
 	end
-	local ok3, MacUI = pcall(function()
-		local ref = "4.4.0"
-		local btn = "https://raw.githubusercontent.com/Kiwzu/Mac-OS-UI-LUA/refs/heads/main/"
-		local label =
-			{ btn .. "MacUIFramework.lua", "https://cdn.jsdelivr.net/gh/Kiwzu/Mac-OS-UI-LUA@main/MacUIFramework.lua" }
-		local kind = "AZ_AOTR_v2/MacUI_" .. ref .. ".lua"
-		local mode = (type(getgenv) == "function" and getgenv()) or _G
-		local function apply(item11, item12)
-			local tmp = item11
-			for i, v in ipairs(item12) do
-				local out, val = tmp:gsub(v[1], v[2])
-				if val ~= v[3] then
-					return item11
-				end
-				tmp = out
-			end
-			return tmp
-		end
-		local function callback(target2)
-			local ok, res = pcall(function()
-				target2 = apply(
-					target2,
-					{
-						{ "Holder%.Parent = AnimGroup", "local _SH_unused = nil", 1 },
-						{
-							"function Window:SetVisible%(visible, instant%)",
-							"function Window:SetVisible(visible, instant) instant = true ",
-							1,
-						},
-					}
-				)
-				target2 = apply(
-					target2,
-					{
-						{
-							'Name = "Switch",%s*Size = UDim2%.fromOffset%(38, 22%)',
-							'Name = "Switch", Size = UDim2.fromOffset(30, 18)',
-							1,
-						},
-						{ "Corner%(track, 11%)", "Corner(track, 9)", 1 },
-						{
-							'Name = "KnobShadow",%s*Size = UDim2%.fromOffset%(18, 18%),%s*Position = UDim2%.fromOffset%(Toggle%.Value and 18 or 2, 3%)',
-							'Name = "KnobShadow", Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(Toggle.Value and 14 or 2, 3)',
-							1,
-						},
-						{ "Corner%(knobShadow, 9%)", "Corner(knobShadow, 7)", 1 },
-						{
-							'(Name = "Knob",)%s*Size = UDim2%.fromOffset%(18, 18%),%s*Position = UDim2%.fromOffset%(Toggle%.Value and 18 or 2, 2%),(.-)Corner%(knob, 9%)',
-							"%1 Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(Toggle.Value and 14 or 2, 2),%2Corner(knob, 7)",
-							1,
-						},
-						{ "local width = pressed and 22 or 18", "local width = pressed and 18 or 14", 1 },
-						{
-							"local x = Toggle%.Value and %(36 %- width%) or 2",
-							"local x = Toggle.Value and (28 - width) or 2",
-							1,
-						},
-						{
-							"Size = UDim2%.fromOffset%(width, 18%) }, duration",
-							"Size = UDim2.fromOffset(width, 14) }, duration",
-							2,
-						},
-					}
-				)
-				return target2
-			end)
-			return (ok and type(res) == "string") and res or target2
-		end
-		local function run(item10)
-			if type(item10) ~= "string" or #item10 < 1000 then
-				return nil
-			end
-			local res = loadstring(callback(item10))
-			if type(res) ~= "function" then
-				return nil
-			end
-			local ok, err = pcall(res)
-			if ok and type(err) == "table" and type(err.CreateWindow) == "function" then
-				return err
-			end
-			return nil
-		end
-		local list, buf
-		if type(mode.__AZ_AOTR_v2MacUiSrc) == "string" then
-			buf = mode.__AZ_AOTR_v2MacUiSrc
-			list = run(buf)
-			if not list then
-				buf = nil
-			end
-		end
-		if not list then
-			pcall(function()
-				if type(isfile) == "function" and type(readfile) == "function" and isfile(kind) then
-					buf = readfile(kind)
-					list = run(buf)
-				end
-			end)
-			if not list and type(buf) == "string" then
-				pcall(function()
-					if type(delfile) == "function" then
-						delfile(kind)
-					end
-				end)
-				buf = nil
-			end
-		end
-		if not list then
-			for i = 1, 2 do
-				for i, v in ipairs(label) do
-					buf = Hub.Fetch(v, 12)
-					list = run(buf)
-					if list then
-						break
-					end
-				end
-				if list then
-					break
-				end
-			end
-			if list then
-				mode.__AZ_AOTR_v2MacUiSrc = buf
-				pcall(function()
-					if type(writefile) ~= "function" then
-						return
-					end
-					if
-						type(makefolder) == "function"
-						and type(isfolder) == "function"
-						and not isfolder("AZ_AOTR_v2")
-					then
-						makefolder("AZ_AOTR_v2")
-					end
-					writefile(kind, buf)
-				end)
-			end
-		end
-		if list and type(buf) == "string" then
-			mode.__AZ_AOTR_v2MacUiSrc = buf
-		end
-		if not list then
-			return nil
-		end
-		local cfg = list
-		local copy = {
-			boltFill = "swords",
-			gearshapeFill = "settings",
-			gearshape = "settings",
-			macwindow = "layout-dashboard",
-			sliderHorizontal3 = "sliders-horizontal",
-			bookPagesFill = "book-open",
-			bookFill = "book",
-			book = "book",
-			bookmarkFill = "bookmark",
-			bookmark = "bookmark",
-			chartBarFill = "bar-chart-3",
-			chartBarXaxis = "bar-chart-2",
-			chartLineUptrendXyaxis = "trending-up",
-			cubeFill = "box",
-			cube = "box",
-			shippingboxFill = "package",
-			cursorarrow = "mouse-pointer",
-			cursorarrowRays = "mouse-pointer-2",
-			cursorarrowClick = "mouse-pointer-click",
-			diamondFill = "gem",
-			shieldFill = "shield",
-			flameFill = "flame",
-			folderBadgeGearshape = "folder-cog",
-			folderFill = "folder",
-			folder = "folder",
-			globe = "globe",
-			network = "network",
-			textformat = "type",
-			character = "type",
-			houseDoorFill = "home",
-			houseFill = "home",
-			personCircleFill = "user",
-			listClipboardFill = "list-checks",
-			clipboardFill = "clipboard-check",
-			checklist = "list-checks",
-			paperplaneFill = "send",
-			paperplane = "send",
-			bellFill = "bell",
-			scrollFill = "scroll",
-			sparkles = "star",
-			sparklesFill = "wand-2",
-			sparkle = "star",
-			starFill = "star",
-			waveformCircleFill = "activity",
-			waveform = "activity",
-			tornado = "tornado",
-			personStanding = "user",
-		}
-		local entry = 0
-		local function update(item9, ...)
-			entry = entry + 1
-			local ok, err = pcall(item9, ...)
-			entry = entry - 1
-			if not ok then
-				Hub.dbg("[AZ AOTR v2][ui]", tostring(err))
-			end
-			return ok
-		end
-		local function step(item8)
-			if type(item8) == "number" then
-				return item8
-			end
-			if type(item8) == "string" then
-				return tonumber(tostring(item8):match("%-?%d+%.?%d*"))
-			end
-			return nil
-		end
-		local function handler(flag2)
-			if flag2 == nil then
-				return nil
-			end
-			if typeof(flag2) == "Color3" then
-				return flag2
-			end
-			if type(flag2) ~= "table" then
-				return nil
-			end
-			local ldDark = flag2.Dark or flag2
-			local leSwitchAccent = ldDark.SwitchAccent or ldDark.SelectionFocused or (ldDark.Toggle and ldDark.Toggle.SwitchOn)
-			return typeof(leSwitchAccent) == "Color3" and leSwitchAccent or nil
-		end
-		local node = {}
-		node.Toggle = function(item5, item6, item7)
-			local tmp
-			local res = item5:AddToggle(nil, {
-				Title = item6 and item6.Title,
-				Description = item6 and item6.Subtitle,
-				Default = item7.Value == true,
-				Tooltip = item7.Tooltip,
-				Callback = function(flag)
-					if entry > 0 then
-						return
-					end
-					if item7.ValueChanged then
-						item7.ValueChanged(tmp, flag == true)
-					end
-				end,
-			})
-			tmp = setmetatable({ __el = res }, {
-				__index = function(key, obj)
-					if obj == "Value" or obj == "Enabled" then
-						return res.Value
-					end
-					if obj == "__instance" then
-						return res.Row and (res.Row.Accessory or res.Row.Frame)
-					end
-					local val = res[obj]
-					if val ~= nil then
-						return val
-					end
-					return rawget(key, obj)
-				end,
-				__newindex = function(key, item, flag)
-					if item == "Value" or item == "Enabled" then
-						local val = flag == true
-						if res.Value ~= val then
-							update(res.SetValue, res, val)
-						end
-						return
-					end
-					pcall(function()
-						res[item] = flag
-					end)
-				end,
-			})
-			return res, tmp
-		end
-		node.Checkbox = node.Toggle
-		node.Slider = function(item2, item3, item4)
-			local tmp
-			local res = item2:AddSlider(nil, {
-				Title = item3 and item3.Title,
-				Description = item3 and item3.Subtitle,
-				Min = item4.Minimum or item4.Min or 0,
-				Max = item4.Maximum or item4.Max or 100,
-				Default = item4.Value or item4.Minimum or 0,
-				Increment = item4.Increment or item4.Step,
-				Rounding = item4.Rounding,
-				Suffix = item4.Suffix or "",
-				Tooltip = item4.Tooltip,
-				Callback = function(key)
-					if entry > 0 then
-						return
-					end
-					if item4.ValueChanged then
-						item4.ValueChanged(tmp, tonumber(key) or 0)
-					end
-				end,
-			})
-			tmp = setmetatable({ __el = res }, {
-				__index = function(key, obj)
-					if obj == "Value" then
-						return res.Value
-					end
-					if obj == "Minimum" or obj == "Min" then
-						return res.Min
-					end
-					if obj == "Maximum" or obj == "Max" then
-						return res.Max
-					end
-					if obj == "__instance" then
-						return res.Row and (res.Row.Accessory or res.Row.Frame)
-					end
-					local val = res[obj]
-					if val ~= nil then
-						return val
-					end
-					return rawget(key, obj)
-				end,
-				__newindex = function(key, val, item)
-					if val == "Value" then
-						update(res.SetValue, res, step(item) or res.Min)
-					elseif val == "Minimum" or val == "Min" then
-						res.Min = math.min(step(item) or 0, res.Max or 0)
-						update(res.SetValue, res, res.Value)
-					elseif val == "Maximum" or val == "Max" then
-						res.Max = math.max(step(item) or 100, res.Min or 0)
-						update(res.SetValue, res, res.Value)
-					else
-						pcall(function()
-							res[val] = item
-						end)
-					end
-				end,
-			})
-			return res, tmp
-		end
-		node.PullDownButton = function(val10, val11, val12)
-			local cur
-			local tmp = {}
-			for k, row in ipairs(val12.Options or {}) do
-				tmp[k] = (type(row) == "table") and (row.Text or row.Title or row.Name) or tostring(row)
-			end
-			local res = val10:AddDropdown(nil, {
-				Title = val11 and val11.Title,
-				Description = val11 and val11.Subtitle,
-				Values = tmp,
-				Multi = val12.Multi,
-				Searchable = val12.Searchable,
-				Placeholder = val12.Placeholder or val12.Label,
-				Default = val12.Multi and val12.Value or (tmp[val12.Value or 1] or val12.Label),
-				Tooltip = val12.Tooltip,
-				Callback = function(key)
-					if entry > 0 then
-						return
-					end
-					if not val12.ValueChanged then
-						return
-					end
-					if val12.Multi then
-						val12.ValueChanged(cur, key)
-					else
-						val12.ValueChanged(cur, (type(key) == "number") and key or (table.find(tmp, key) or 1))
-					end
-				end,
-			})
-			cur = setmetatable({ __el = res, __opts = tmp }, {
-				__index = function(input, arg)
-					if arg == "Value" then
-						if res.Multi then
-							return res:GetActiveValues()
-						end
-						return table.find(input.__opts, res.Value) or 1
-					end
-					if arg == "Label" then
-						return tostring(res.Value or "")
-					end
-					if arg == "Options" then
-						return input.__opts
-					end
-					if arg == "__instance" then
-						return res.Row and (res.Row.Accessory or res.Row.Frame)
-					end
-					local val = res[arg]
-					if val ~= nil then
-						return val
-					end
-					return rawget(input, arg)
-				end,
-				__newindex = function(key, item, obj)
-					if item == "Options" then
-						local val = {}
-						for i, v in ipairs(type(obj) == "table" and obj or {}) do
-							val[i] = (type(v) == "table") and (v.Text or v.Title or v.Name) or tostring(v)
-						end
-						key.__opts = val
-						update(res.SetValues, res, val)
-					elseif item == "Value" then
-						if res.Multi then
-							update(res.SetValue, res, obj)
-						else
-							update(res.SetValue, res, key.__opts[step(obj) or 1] or obj)
-						end
-					elseif item == "Label" then
-						update(res.SetValue, res, tostring(obj))
-					else
-						pcall(function()
-							res[item] = obj
-						end)
-					end
-				end,
-			})
-			return res, cur
-		end
-		node.Dropdown = node.PullDownButton
-		node.ComboBox = node.PullDownButton
-		node.Segmented = node.PullDownButton
-		node.PopUpButton = function(val7, val8, val9)
-			local prev
-			local cur = {}
-			for k, row in ipairs(val9.Options or {}) do
-				cur[k] = (type(row) == "table") and (row.Text or row.Title or row.Name) or tostring(row)
-			end
-			local function helper(opts)
-				local tmp = {}
-				if type(opts) ~= "table" then
-					local res = (type(opts) == "number") and opts or table.find(cur, opts)
-					if res then
-						tmp[#tmp + 1] = res
-					end
-					return tmp
-				end
-				local val = #opts > 0
-				if val then
-					for k, item in ipairs(opts) do
-						local res = (type(item) == "number") and item or table.find(cur, item)
-						if res then
-							tmp[#tmp + 1] = res
-						end
-					end
-				else
-					for i, v in pairs(opts) do
-						if v then
-							local res = table.find(cur, tostring(i))
-							if res then
-								tmp[#tmp + 1] = res
-							end
-						end
-					end
-					table.sort(tmp)
-				end
-				return tmp
-			end
-			local function cb(src)
-				local val = {}
-				for i, v in ipairs(helper(src)) do
-					val[#val + 1] = cur[v]
-				end
-				return val
-			end
-			local res = val7:AddDropdown(nil, {
-				Title = val8 and val8.Title,
-				Description = val8 and val8.Subtitle,
-				Values = cur,
-				Multi = true,
-				Searchable = val9.Searchable,
-				Placeholder = val9.Placeholder or val9.Label,
-				Tooltip = val9.Tooltip,
-				Default = cb(val9.Value),
-				Callback = function(key)
-					if entry > 0 then
-						return
-					end
-					if val9.ValueChanged then
-						val9.ValueChanged(prev, helper(key))
-					end
-				end,
-			})
-			prev = setmetatable({ __el = res, __opts = cur }, {
-				__index = function(input, arg)
-					if arg == "Value" then
-						return helper(res:GetActiveValues())
-					end
-					if arg == "Options" then
-						return input.__opts
-					end
-					if arg == "__instance" then
-						return res.Row and (res.Row.Accessory or res.Row.Frame)
-					end
-					local val = res[arg]
-					if val ~= nil then
-						return val
-					end
-					return rawget(input, arg)
-				end,
-				__newindex = function(key, item, obj)
-					if item == "Options" then
-						local val = {}
-						for i, v in ipairs(type(obj) == "table" and obj or {}) do
-							val[i] = (type(v) == "table") and (v.Text or v.Title or v.Name) or tostring(v)
-						end
-						key.__opts = val
-						update(res.SetValues, res, val)
-					elseif item == "Value" then
-						update(res.SetValue, res, cb(obj))
-					else
-						pcall(function()
-							res[item] = obj
-						end)
-					end
-				end,
-			})
-			return res, prev
-		end
-		node.Button = function(key11, key12, val6)
-			local tmp
-			local res = key11:AddButton({
-				Title = key12 and key12.Title,
-				Description = key12 and key12.Subtitle,
-				ButtonText = val6.Label or val6.ButtonText or "Execute",
-				Style = val6.Style,
-				Tooltip = val6.Tooltip,
-				Callback = function()
-					if entry > 0 then
-						return
-					end
-					if val6.Callback then
-						val6.Callback(tmp)
-					end
-				end,
-			})
-			tmp = setmetatable({ __el = res }, {
-				__index = function(key, obj)
-					if obj == "__instance" then
-						return res.Row and (res.Row.Accessory or res.Row.Frame)
-					end
-					if obj == "__instance" then
-						return res.Row and (res.Row.Accessory or res.Row.Frame)
-					end
-					local val = res[obj]
-					if val ~= nil then
-						return val
-					end
-					return rawget(key, obj)
-				end,
-				__newindex = function(key, val, item)
-					if val == "Label" or val == "ButtonText" then
-						pcall(function()
-							local mKRow = res.Row and (res.Row.Accessory or res.Row.Frame)
-							local button = mKRow and mKRow:FindFirstChildWhichIsA("TextButton", true)
-							if button then
-								button.Text = tostring(item)
-							end
-						end)
-					elseif val == "Visible" then
-						update(res.SetVisible, res, item == true)
-					elseif val == "Enabled" or val == "Disabled" then
-						update(res.SetDisabled, res, val == "Enabled" and not item or item == true)
-					else
-						pcall(function()
-							res[val] = item
-						end)
-					end
-				end,
-			})
-			return res, tmp
-		end
-		node.Label = function(key8, key9, text2, key10)
-			local cur
-			local tmp =
-				key8:AddLabel(nil, { Title = key9 and key9.Title, Value = text2.Text or text2.Value or text2.Label or "" })
-			cur = setmetatable({ __el = tmp }, {
-				__index = function(obj, input)
-					if input == "Text" or input == "Value" then
-						return (obj.__ctl or tmp).Value
-					end
-					if input == "__instance" then
-						return tmp.Row and (tmp.Row.Accessory or tmp.Row.Frame)
-					end
-					local val = tmp[input]
-					if val ~= nil then
-						return val
-					end
-					return rawget(obj, input)
-				end,
-				__newindex = function(key, val, item)
-					if val == "Text" or val == "Value" then
-						local ncCtl = key.__ctl
-						if ncCtl then
-							local res = step(item)
-							if res ~= nil and ncCtl.SetValue then
-								update(ncCtl.SetValue, ncCtl, res)
-							elseif ncCtl.SetDesc then
-								update(ncCtl.SetDesc, ncCtl, tostring(item))
-							end
-						else
-							update(tmp.SetValue, tmp, tostring(item))
-						end
-					elseif val == "Visible" then
-						update(tmp.SetVisible, tmp, item == true)
-					elseif val == "Color" or val == "ValueColor" then
-						pcall(function()
-							tmp:SetValueColor(item)
-						end)
-					else
-						pcall(function()
-							tmp[val] = item
-						end)
-					end
-				end,
-			})
-			if key10 then
-				key10.label = cur
-			end
-			return tmp, cur
-		end
-		node.Input = function(key6, key7, val5)
-			local tmp
-			local res = key6:AddInput(nil, {
-				Title = key7 and key7.Title,
-				Description = key7 and key7.Subtitle,
-				Default = val5.Value or val5.Text or "",
-				Placeholder = val5.Placeholder,
-				Finished = val5.Finished ~= false,
-				Callback = function(key)
-					if entry > 0 then
-						return
-					end
-					if val5.TextChanged then
-						val5.TextChanged(tmp, key)
-					end
-					if val5.ValueChanged then
-						val5.ValueChanged(tmp, key)
-					end
-				end,
-			})
-			tmp = setmetatable({ __el = res }, {
-				__index = function(key, obj)
-					if obj == "Value" or obj == "Text" then
-						return res.Value
-					end
-					if obj == "__instance" then
-						return res.Row and (res.Row.Accessory or res.Row.Frame)
-					end
-					local val = res[obj]
-					if val ~= nil then
-						return val
-					end
-					return rawget(key, obj)
-				end,
-				__newindex = function(key, val, item)
-					if val == "Value" or val == "Text" then
-						update(res.SetValue, res, tostring(item))
-						return
-					end
-					pcall(function()
-						res[val] = item
-					end)
-				end,
-			})
-			return res, tmp
-		end
-		node.TextBox = node.Input
-		node.TextField = node.Input
-		node.Colorpicker = function(key4, key5, val4)
-			local tmp
-			local res = key4:AddColorpicker(nil, {
-				Title = key5 and key5.Title,
-				Description = key5 and key5.Subtitle,
-				Default = val4.Value or val4.Color or Color3.fromRGB(255, 255, 255),
-				Transparency = val4.Transparency,
-				Callback = function(key)
-					if entry > 0 then
-						return
-					end
-					if val4.ValueChanged then
-						val4.ValueChanged(tmp, key)
-					end
-				end,
-			})
-			tmp = setmetatable({ __el = res }, {
-				__index = function(key, obj)
-					if obj == "Value" or obj == "Color" then
-						return res.Value
-					end
-					if obj == "__instance" then
-						return res.Row and (res.Row.Accessory or res.Row.Frame)
-					end
-					local val = res[obj]
-					if val ~= nil then
-						return val
-					end
-					return rawget(key, obj)
-				end,
-				__newindex = function(key, val, item)
-					if val == "Value" or val == "Color" then
-						update(res.SetValue, res, item)
-						return
-					end
-					pcall(function()
-						res[val] = item
-					end)
-				end,
-			})
-			return res, tmp
-		end
-		node.Keybind = function(key2, key3, val3)
-			local tmp
-			local res = key2:AddKeybind(nil, {
-				Title = key3 and key3.Title,
-				Description = key3 and key3.Subtitle,
-				Default = val3.Value or val3.Key,
-				Mode = val3.Mode,
-				Callback = function(...)
-					if entry > 0 then
-						return
-					end
-					if val3.ValueChanged then
-						val3.ValueChanged(tmp, ...)
-					end
-				end,
-			})
-			tmp = setmetatable({ __el = res }, {
-				__index = function(key, obj)
-					if obj == "Value" or obj == "Key" then
-						return res.Value
-					end
-					if obj == "__instance" then
-						return res.Row and (res.Row.Accessory or res.Row.Frame)
-					end
-					local val = res[obj]
-					if val ~= nil then
-						return val
-					end
-					return rawget(key, obj)
-				end,
-				__newindex = function(key, val, item)
-					if val == "Value" or val == "Key" then
-						update(res.SetValue, res, item)
-						return
-					end
-					pcall(function()
-						res[val] = item
-					end)
-				end,
-			})
-			return res, tmp
-		end
-		node.KeybindField = function(d, e, val2)
-			local cur
-			local function cb(input)
-				if type(input) ~= "string" then
-					return input
-				end
-				local ok, res = pcall(function()
-					return Enum.KeyCode[input]
-				end)
-				return ok and res or input
-			end
-			local tmp
-			tmp = d:AddKeybind(nil, {
-				Title = e and e.Title,
-				Description = e and e.Subtitle,
-				Default = val2.Value or val2.Key,
-				Mode = val2.Mode or "Always",
-				ChangedCallback = function(val)
-					if entry > 0 then
-						return
-					end
-					if val2.ValueChanged then
-						val2.ValueChanged(cur, cb(val))
-					end
-				end,
-				Callback = function(key)
-					if entry > 0 or not key then
-						return
-					end
-					if val2.BindPressed then
-						val2.BindPressed(cur, cb(tmp.Value), true, false)
-					end
-				end,
-			})
-			cur = setmetatable({ __el = tmp }, {
-				__index = function(key, obj)
-					if obj == "Value" or obj == "Key" then
-						return cb(tmp.Value)
-					end
-					if obj == "__instance" then
-						return tmp.Row and (tmp.Row.Accessory or tmp.Row.Frame)
-					end
-					local val = tmp[obj]
-					if val ~= nil then
-						return val
-					end
-					return rawget(key, obj)
-				end,
-				__newindex = function(key, val, item)
-					if val == "Value" or val == "Key" then
-						update(tmp.SetValue, tmp, typeof(item) == "EnumItem" and item.Name or item)
-						return
-					end
-					pcall(function()
-						tmp[val] = item
-					end)
-				end,
-			})
-			return tmp, cur
-		end
-		local inst
-		local data
-		inst = function(c)
-			local tbl = { container = c, built = nil, label = nil }
-			local tmp = setmetatable({}, {
-				__index = function(obj, input)
-					if input == "Parent" then
-						return tbl.built and tbl.built.Row and tbl.built.Row.Frame
-					end
-					return rawget(obj, input)
-				end,
-				__newindex = function(key, val, item)
-					rawset(key, val, item)
-					local okBuilt = tbl.built
-					if not okBuilt then
-						return
-					end
-					if val == "Title" then
-						update(okBuilt.SetTitle, okBuilt, tostring(item))
-					elseif val == "Subtitle" or val == "Description" then
-						update(okBuilt.SetDesc, okBuilt, tostring(item))
-					end
-				end,
-			})
-			tbl.stack = tmp
-			tbl.Left = setmetatable({}, {
-				__call = function(key)
-					return key
-				end,
-				__index = function(key, val)
-					if val ~= "TitleStack" then
-						return nil
-					end
-					return function(key, target)
-						target = target or {}
-						rawset(tmp, "Title", target.Title)
-						rawset(tmp, "Subtitle", target.Subtitle)
-						return tmp
-					end
-				end,
-			})
-			tbl.Right = setmetatable({}, {
-				__call = function(key)
-					return key
-				end,
-				__index = function(key, obj)
-					if not node[obj] then
-						return nil
-					end
-					return function(key, item)
-						local res, val = data(tbl, obj, item or {})
-						return val
-					end
-				end,
-			})
-			return tbl
-		end
-		data = function(x, a, b)
-			local tmp = node[a]
-			local val = x and x.container
-			if not tmp or not val then
-				return nil
-			end
-			local ok, err, ok2 = pcall(tmp, val.M, x.stack, b, x)
-			if not ok then
-				Hub.dbg("[AZ AOTR v2][ui] " .. tostring(a) .. ": " .. tostring(err))
-				return nil
-			end
-			if not err then
-				return nil
-			end
-			x.built = err
-			if x.label and x.label ~= ok2 then
-				local oELabel = x.label.__el
-				x.label.__ctl = err
-				pcall(function()
-					if oELabel and oELabel.Row then
-						oELabel.Row:Destroy()
-					end
-				end)
-			end
-			return err, ok2
-		end
-		local function helper(v)
-			local oORow = v._row
-			v._row = nil
-			if not oORow or oORow.built then
-				return
-			end
-			local oPStack = oORow.stack and rawget(oORow.stack, "Title")
-			if not oPStack then
-				return
-			end
-			pcall(function()
-				v.M:AddParagraph(nil, { Title = oPStack, Content = rawget(oORow.stack, "Subtitle") })
-			end)
-		end
-		local function cb(t)
-			local tbl = { M = t, _row = nil }
-			tbl.Row = function()
-				helper(tbl)
-				local res = inst(tbl)
-				tbl._row = res
-				return res
-			end
-			tbl.Form = function()
-				return tbl
-			end
-			setmetatable(tbl, {
-				__index = function(obj, input)
-					if node[input] then
-						return function(key, item)
-							helper(obj)
-							local res, val = data({ container = obj, stack = nil, built = nil }, input, item or {})
-							return val
-						end
-					end
-					return t[input]
-				end,
-			})
-			return tbl
-		end
-		local prev, out
-		prev = function(fn, k)
-			k = k or {}
-			local ok, res = pcall(function()
-				return fn.T:AddSection({
-					Title = k.Title,
-					Description = k.Subtitle or k.Description,
-					Icon = k.Icon,
-					Collapsible = k.Collapsible == true,
-				})
-			end)
-			if not ok or not res then
-				Hub.dbg("[AZ AOTR v2][ui] section: " .. tostring(res))
-				res = fn.T
-			end
-			return cb(res)
-		end
-		out = function(src, opts, name)
-			name = name or {}
-			local ok, err = pcall(function()
-				return src.W:AddTab({
-					Title = name.Title,
-					Description = name.Subtitle,
-					Icon = name.Icon,
-					IconColor = name.IconColor,
-					Section = opts,
-				})
-			end)
-			if not ok or not err then
-				Hub.dbg("[AZ AOTR v2][ui] tab: " .. tostring(err))
-				return nil
-			end
-			local tbl = { T = err, Win = src }
-			setmetatable(tbl, {
-				__index = function(key, obj)
-					if obj == "PageSection" or obj == "Section" then
-						return function(key, val)
-							return prev(tbl, val)
-						end
-					end
-					if obj == "Selected" then
-						return err.Selected
-					end
-					if node[obj] then
-						return function(key, item)
-							local res, val = data({ container = cb(err), stack = nil, built = nil }, obj, item or {})
-							return val
-						end
-					end
-					local val = err[obj]
-					if val ~= nil then
-						return val
-					end
-					return rawget(key, obj)
-				end,
-				__newindex = function(key, val, item)
-					if val == "Selected" then
-						if item then
-							pcall(function()
-								src.W:SelectTab(err)
-							end)
-						end
-						return
-					end
-					pcall(function()
-						err[val] = item
-					end)
-				end,
-			})
-			return tbl
-		end
-		local function getFrame(arg)
-			local pARoot = arg.Root or arg.Frame
-			if typeof(pARoot) == "Instance" and pARoot:IsA("GuiObject") then
-				return pARoot
-			end
-			local pAScreenGui = arg.ScreenGui
-			if typeof(pAScreenGui) == "Instance" then
-				local frame = pAScreenGui:FindFirstChildOfClass("Frame")
-				if frame then
-					return frame
-				end
-			end
-			return pAScreenGui
-		end
-		local function isWindow(input)
-			input = input or {}
-			local ok, res = pcall(function()
-				return cfg:CreateWindow({
-					Title = input.Title,
-					SubTitle = input.Subtitle or input.SubTitle,
-					Icon = input.Icon,
-					IconColor = input.IconColor,
-					Size = input.Size,
-					MinSize = input.MinSize,
-					Theme = cfg.ThemeName,
-					Accent = handler(input.Accent) or cfg.Accent,
-					SidebarStyle = input.SidebarStyle or "Tile",
-					Profile = input.Profile ~= false,
-					Acrylic = input.UIBlur == true or input.Dropshadow == true,
-					PerformanceGuard = true,
-					ShowDock = false,
-				})
-			end)
-			if not ok or not res then
-				error(res or "no window")
-			end
-			pcall(function()
-				if res.ScreenGui then
-					res.ScreenGui.Name = "AZ AOTR v2"
-				end
-			end)
-			local tbl = { W = res }
-			setmetatable(tbl, {
-				__index = function(key, item)
-					if item == "__instance" then
-						return getFrame(res)
-					end
-					if item == "Dropshadow" or item == "UIBlur" then
-						return (res.GetAcrylic and res:GetAcrylic()) or false
-					end
-					if item == "RefreshTheme" or item == "SetTheme" then
-						return function()
-							pcall(function()
-								cfg:SetAccent(cfg.Accent, true)
-							end)
-						end
-					end
-					if item == "Tab" then
-						return function(key, val)
-							return out(tbl, nil, val)
-						end
-					end
-					local val = res[item]
-					if val ~= nil then
-						return val
-					end
-					return rawget(key, item)
-				end,
-				__newindex = function(key, val, flag)
-					if val == "Dropshadow" or val == "UIBlur" then
-						pcall(function()
-							res:SetAcrylic(flag == true)
-						end)
-						return
-					end
-					if val == "Minimized" then
-						pcall(function()
-							if flag == true then
-								res:Minimize()
-							else
-								res:Restore()
-							end
-						end)
-						return
-					end
-					if val == "Maximized" then
-						pcall(function()
-							res:SetMaximized(flag == true)
-						end)
-						return
-					end
-					pcall(function()
-						res[val] = flag
-					end)
-				end,
-			})
-			return tbl
-		end
-		local cur = {}
-		setmetatable(cur, {
-			__index = function(key, obj)
-				if obj == "Window" then
-					return function(key, val)
-						return isWindow(val)
-					end
-				end
-				if obj == "SetTheme" or obj == "RefreshTheme" then
-					return function(key, val)
-						local res = handler(val)
-						if res then
-							pcall(function()
-								cfg:SetAccent(res, true)
-							end)
-						end
-					end
-				end
-				local val = cfg[obj]
-				if val ~= nil then
-					return val
-				end
-				return rawget(key, obj)
-			end,
-			__newindex = function(key, val, item)
-				if val == "Accent" then
-					local res = handler(item)
-					if res then
-						pcall(function()
-							cfg:SetAccent(res, true)
-						end)
-					end
-					return
-				end
-				pcall(function()
-					cfg[val] = item
-				end)
-			end,
-		})
-		local tmp =
-			{ Version = ref, Mac = cfg, Themes = { Dark = "Dark", Light = "Light", Midnight = "Midnight" }, Accents = {}, App = cur }
-		tmp.Symbols = setmetatable({}, {
-			__index = function(key, item)
-				local val = copy[item]
-				if val and cfg:GetIcon(val) then
-					return val
-				end
-				if cfg:GetIcon(item) then
-					return item
-				end
-				return nil
-			end,
-		})
-		tmp.New = function(key)
-			key = key or {}
-			pcall(function()
-				cfg:SetTheme(key.Theme or "Dark", true)
-			end)
-			local res = handler(key.Accent)
-			if res then
-				pcall(function()
-					cfg:SetAccent(res, true)
-				end)
-			end
-			return cur
-		end
-		tmp.Components = {
-			Section = function(item, target)
-				target = target or {}
-				local text = tostring(target.Title or "")
-				local tbl = { Title = text }
-				tbl.Tab = function(key, val)
-					return out(item, text, val)
-				end
-				tbl.AddTab = tbl.Tab
-				return tbl
-			end,
-		}
-		return tmp
+	local ok3, MacLib = pcall(function()
+		return loadstring(game:HttpGet("https://raw.githubusercontent.com/Ernsci/mccleb/refs/heads/main/maclib.txt"))()
 	end)
-	if not ok3 or type(MacUI) ~= "table" then
-		Hub.say("Could not load the interface. Check your internet connection.")
-		Hub.dbg("[AZ AOTR v2] โหลด UI ไม่สำเร็จ:", tostring(MacUI))
-		pcall(function()
-			game:GetService("StarterGui"):SetCore(
-				"SendNotification",
-				{
-					Title = "AZ AOTR v2",
-					Text = "โหลด UI ไม่สำเร็จ (เช็คเน็ต/ลิงก์ GitHub)",
-					Duration = 8,
-				}
-			)
-		end)
+	if not ok3 then
+		local reason = "UI library failed to load: " .. tostring(MacLib)
+		Hub.LastError = reason
+		warn("[AZ AOTR v2] " .. reason)
+		pcall(writeLog, reason)
+		showError(reason)
 		return
 	end
-	Hub.say("Interface ready.")
-	Hub.prof("MacUI loaded")
-	pcall(function()
-		local macUIComponents = MacUI.Components.Section
-		if type(macUIComponents) == "function" then
-			MacUI.Components.Section = function(MacUIEnv, key, ...)
-				Hub.prof("section: " .. tostring(type(key) == "table" and key.Title))
-				return macUIComponents(MacUIEnv, key, ...)
-			end
-		end
-	end)
-	function Hub.ReportProblem(src10, target8)
-		target8 = tostring(target8)
-		Hub.out("[AZ AOTR v2] " .. src10 .. ": " .. target8)
-		pcall(function()
-			if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("AZ_AOTR_v2") then
-				makefolder("AZ_AOTR_v2")
-			end
-			if type(writefile) == "function" then
-				writefile("AZ_AOTR_v2/LastError.txt", "build " .. tostring(Hub.BUILD) .. "\n" .. src10 .. "\n" .. target8)
-			end
-		end)
-		pcall(function()
-			if type(setclipboard) == "function" then
-				setclipboard("[AZ AOTR v2 " .. tostring(Hub.BUILD) .. "] " .. src10 .. "\n" .. target8)
-			end
-		end)
-		pcall(function()
-			game:GetService("StarterGui"):SetCore(
-				"SendNotification",
-				{ Title = "AZ AOTR v2 - " .. src10, Text = target8:sub(1, 180) .. "  (copied to clipboard)", Duration = 30 }
-			)
-		end)
-	end
-	task.delay(45, function()
-		if not Hub.Built and not Hub.Failed then
-			Hub.ReportProblem("UI is stuck", "last step: " .. tostring(Hub.LastProf))
-		end
-	end)
-	local function handler12(...)
-		for i, v in ipairs({ ... }) do
-			if MacUI.Symbols[v] then
-				return MacUI.Symbols[v]
-			end
-		end
-		return MacUI.Symbols["boltFill"]
-	end
-	local function debounce(src8, src9)
-		local val = 0
-		local function helper()
-			if os.clock() - val < 0.5 then
-				return
-			end
-			val = os.clock()
-			task.spawn(src9)
-		end
-		pcall(function()
-			if src8.__instance then
-				local button = src8.__instance:FindFirstChildWhichIsA("TextButton", true) or src8.__instance
-				button.MouseButton1Click:Connect(helper)
-			end
-		end)
-		return helper
-	end
-	local uiKey = {}
-	do
-		local HttpService = game:GetService("HttpService")
-		local Players = game:GetService("Players").LocalPlayer
-		local entry = "AZ_AOTR_v2"
-		local node = entry .. "/" .. tostring(Players.UserId)
-		local inst = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
-		local data = type(makefolder) == "function" and type(isfolder) == "function"
+	local MacUI = MacLib -- compat alias
+	Hub.prof("MacLib loaded")
+
+	-- === MacLib compatibility adapter (old builder API -> MacLib) ===
+	local function _noop() end
+	local function _toList(opts)
 		local out = {}
-		function uiKey.Path(key2)
-			if data then
-				return node .. "/" .. key2 .. ".json"
-			end
-			return entry .. "_" .. tostring(Players.UserId) .. "_" .. key2 .. ".json"
+		for i, v in ipairs(opts or {}) do
+			out[i] = (type(v) == "table") and (v.Text or v.Title or v.Name or tostring(v)) or tostring(v)
 		end
-		local function step()
-			if not data then
-				return
-			end
-			pcall(function()
-				if not isfolder(entry) then
-					makefolder(entry)
-				end
-				if not isfolder(node) then
-					makefolder(node)
-				end
-			end)
-		end
-		local function handler(e)
-			if type(e) ~= "table" then
-				return e
-			end
-			local val = {}
-			for i, v in pairs(e) do
-				val[i] = handler(v)
-			end
-			return val
-		end
-		local function helper(flag, target)
-			target = target or 0
-			local prev = type(flag)
-			if prev == "string" or prev == "boolean" then
-				return flag
-			end
-			if prev == "number" then
-				if flag ~= flag or flag == math.huge or flag == -math.huge then
-					return nil
-				end
-				return flag
-			end
-			if prev ~= "table" or target > 6 then
-				return nil
-			end
-			local tmp, cur = 0, true
-			for k in pairs(flag) do
-				tmp = tmp + 1
-				if type(k) ~= "number" then
-					cur = false
-				end
-			end
-			if cur then
-				for i = 1, tmp do
-					if flag[i] == nil then
-						cur = false
-						break
-					end
-				end
-			end
-			local val = {}
-			if cur then
-				for j = 1, tmp do
-					local res = helper(flag[j], target + 1)
-					if res ~= nil then
-						table.insert(val, res)
-					end
-				end
-			else
-				for i, v in pairs(flag) do
-					local res = helper(v, target + 1)
-					if res ~= nil then
-						val[tostring(i)] = res
-					end
-				end
-			end
-			return val
-		end
-		function uiKey.Load(d)
-			if not inst then
-				return {}
-			end
-			local ok, err = pcall(function()
-				local res = uiKey.Path(d)
-				if not isfile(res) then
-					return nil
-				end
-				return HttpService:JSONDecode(readfile(res))
-			end)
-			if ok and type(err) == "table" then
-				return err
-			end
-			return {}
-		end
-		function uiKey.Write(b, c)
-			if not inst then
-				return false
-			end
-			step()
-			local ok = pcall(function()
-				writefile(uiKey.Path(b), HttpService:JSONEncode(c))
-			end)
-			return ok
-		end
-		function uiKey.Restore(x, a)
-			if type(x) ~= "table" or type(a) ~= "table" then
-				return
-			end
-			for i, v in pairs(x) do
-				local val = a[i]
-				if val ~= nil then
-					if type(v) == "table" then
-						if type(val) == "table" then
-							if next(v) == nil then
-								x[i] = handler(val)
-							else
-								uiKey.Restore(v, val)
-							end
-						end
-					elseif type(v) == type(val) then
-						x[i] = val
-					end
-				end
-			end
-		end
-		function uiKey.IndexOf(fn, k, t)
-			return table.find(fn, k) or t or 1
-		end
-		function uiKey.IndexesFromMap(opts, name)
-			local val = {}
-			if type(name) == "table" then
-				for i, v in ipairs(opts) do
-					if name[v] then
-						table.insert(val, i)
-					end
-				end
-			end
-			return val
-		end
-		function uiKey.ValidIndexes(arg, src)
-			local val, tmp = {}, {}
-			if type(arg) == "table" then
-				for i, v in ipairs(arg) do
-					if type(v) == "number" and v >= 1 and v <= src and v % 1 == 0 and not tmp[v] then
-						tmp[v] = true
-						table.insert(val, v)
-					end
-				end
-			end
-			return val
-		end
-		function uiKey.StartAutoSave(item, obj, input)
-			if out[item] then
-				return
-			end
-			local val = nil
-			local function cb()
-				local ok2, err = pcall(function()
-					return helper(obj())
-				end)
-				if not ok2 or type(err) ~= "table" then
-					return
-				end
-				local ok, res = pcall(function()
-					return HttpService:JSONEncode(err)
-				end)
-				if not ok or res == val then
-					return
-				end
-				err.SavedAt = os.time()
-				err.Account = Players.Name
-				if uiKey.Write(item, err) then
-					val = res
-					if uiKey.OnSaved then
-						pcall(uiKey.OnSaved, err.SavedAt)
-					end
-				end
-			end
-			out[item] = cb
-			task.spawn(function()
-				while true do
-					task.wait(input or 1.5)
-					cb()
-				end
-			end)
-		end
-		function uiKey.Flush(key)
-			local val = out[key]
-			if val then
-				pcall(val)
-			end
-		end
+		return out
 	end
-	local Profile = uiKey.Load("AOTR")
-	local UiProfile = type(Profile.UI) == "table" and Profile.UI or {}
-	do
-		local res = ConfigStore.AutoloadSnapshot()
-		if res and type(res.UI) == "table" then
-			for i, v in pairs(res.UI) do
-				UiProfile[i] = v
-			end
-		end
+	local function _indexOf(list, val)
+		for i, v in ipairs(list) do if v == val then return i end end
+		return nil
 	end
-	if UiProfile.AccentFix ~= "AE40" then
-		UiProfile.Theme, UiProfile.Accent = nil, nil
-	end
-	if type(Profile.Cfg) == "table" then
-		applyConfig(Profile.Cfg)
-	else
-		applyConfig(readMenuState())
-	end
-	if ConfigStore.AutoloadSnapshot() then
-		ConfigStore.ApplyCfg(ConfigStore.AutoloadSnapshot())
-		ConfigStore.SetActive(ConfigStore.Autoload())
-	end
-	Hub.Legacy = {}
-	do
-		local function loop(a, b, c)
-			return math.max(b, math.min(c, a))
-		end
-		local function retry(target)
-			target = tostring(target or "")
-			if #target > 300000 then
-				return nil, "Config text is too large"
-			end
-			local out, data = 1, #target
-			local prev
-			local function handler()
-				while out <= data do
-					local piece = target:sub(out, out)
-					if piece:match("%s") then
-						out = out + 1
-					elseif target:sub(out, out + 1) == "--" then
-						local found = target:match("^%-%-%[(=*)%[", out)
-						if found then
-							local tmp = "]" .. found .. "]"
-							local val = target:find(tmp, out, true)
-							out = val and (val + #tmp) or (data + 1)
-						else
-							local res = target:find("\n", out, true)
-							out = res and (res + 1) or (data + 1)
-						end
-					else
-						break
-					end
-				end
-			end
-			local tbl = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ['"'] = '"', ["'"] = "'" }
-			local function helper()
-				local cur = target:sub(out, out)
-				out = out + 1
-				local tmp = {}
-				while out <= data do
-					local val = target:sub(out, out)
-					if val == cur then
-						out = out + 1
-						return table.concat(tmp)
-					end
-					if val == "\\" then
-						local piece = target:sub(out + 1, out + 1)
-						tmp[#tmp + 1] = tbl[piece] or piece
-						out = out + 2
-					else
-						tmp[#tmp + 1] = val
-						out = out + 1
-					end
-				end
-				error("unterminated string")
-			end
-			local function cb(item)
-				if item > 12 then
-					error("table nested too deep")
-				end
-				out = out + 1
-				local tmp, cur = {}, 0
-				while true do
-					handler()
-					local piece = target:sub(out, out)
-					if piece == "" then
-						error("unexpected end of text")
-					end
-					if piece == "}" then
-						out = out + 1
-						return tmp
-					elseif piece == "," or piece == ";" then
-						out = out + 1
-					elseif piece == "[" and not target:match("^%[=*%[", out) then
-						out = out + 1
-						handler()
-						local val = prev(item + 1)
-						handler()
-						if target:sub(out, out) ~= "]" then
-							error("expected ]")
-						end
-						out = out + 1
-						handler()
-						if target:sub(out, out) ~= "=" then
-							error("expected =")
-						end
-						out = out + 1
-						local res = prev(item + 1)
-						if val ~= nil then
-							tmp[val] = res
-						end
-					else
-						local found = target:match("^([%a_][%w_]*)%s*=[^=]", out)
-						if found then
-							out = out + #found
-							handler()
-							out = out + 1
-							tmp[found] = prev(item + 1)
-						else
-							cur = cur + 1
-							tmp[cur] = prev(item + 1)
-						end
-					end
-				end
-			end
-			prev = function(key)
-				handler()
-				local piece = target:sub(out, out)
-				if piece == "{" then
-					return cb(key)
-				elseif piece == '"' or piece == "'" then
-					return helper()
-				elseif piece == "[" then
-					local found = target:match("^%[(=*)%[", out)
-					if not found then
-						error("unexpected [")
-					end
-					local tmp = "]" .. found .. "]"
-					local val = out + #found + 2
-					local res = target:find(tmp, val, true)
-					if not res then
-						error("unterminated string")
-					end
-					out = res + #tmp
-					return target:sub(val, res - 1)
-				end
-				local val = target:match("^%-?%d[%d%._eE%+%-]*", out)
-				if val then
-					local num = tonumber((val:gsub("_", "")))
-					if not num then
-						error("bad number")
-					end
-					out = out + #val
-					return num
-				end
-				local found = target:match("^[%a_][%w_]*", out)
-				if found == "true" then
-					out = out + 4
-					return true
-				end
-				if found == "false" then
-					out = out + 5
-					return false
-				end
-				if found == "nil" then
-					out = out + 3
-					return nil
-				end
-				error("unsupported value near position " .. out)
-			end
-			local res = target:find("{", 1, true)
-			if not res then
-				return nil, "No config table { ... } found"
-			end
-			out = res
-			local ok, err = pcall(cb, 1)
-			if not ok then
-				return nil, "Can't read config text: " .. tostring(err):gsub("^.-:%d+:%s*", "")
-			end
-			return err
-		end
-		local function resolve(x)
-			return (tostring(x):lower():gsub("[^%w]", ""))
-		end
-		local function apply(k, t)
-			if type(k) ~= "table" then
-				return nil
-			end
-			local res = resolve(t)
-			for i, v in pairs(k) do
-				if type(i) == "string" and resolve(i) == res then
-					return v
-				end
-			end
-			return nil
-		end
-		local label = { A = 1, B = 2, C = 3 }
-		local tbl = {
-			Left = { "Regen VI", "Injury III" },
-			Middle = { "Damage V", "Crit Damage V" },
-			Right = { "Tank VIII", "Health XI" },
-		}
-		local function callback(name, fn)
-			for i, v in ipairs(name) do
-				if v == fn then
-					return true
-				end
-			end
-			return false
-		end
-		local kind = { "Codes", "Sell Cosmetics", "Remove Perks", "Equip Perks", "Join Private Server", "Webhook" }
-		local function run(opts)
-			local cfg, list, buf, mode = {}, {}, {}, {}
-			local function update(input, arg, src)
-				if Settings[input] ~= nil and type(Settings[input]) == type(arg) then
-					cfg[input] = arg
-					buf[#buf + 1] = src or input
-				else
-					mode[#mode + 1] = src or input
-				end
-			end
-			local function step(obj)
-				mode[#mode + 1] = obj
-			end
-			local function handler(item)
-				if type(item) == "boolean" then
-					return item
-				end
-				return nil
-			end
-			local function helper(flag)
-				if type(flag) == "number" and flag == flag then
-					return flag
-				end
-				return nil
-			end
-			local copy = handler(apply(opts, "Auto Thunder Spears"))
-			if copy ~= nil then
-				update("UseThunderSpears", copy, "Auto Thunder Spears")
-			end
-			local entry = apply(opts, "Auto Prestige")
-			if type(entry) == "table" then
-				local val = handler(apply(entry, "Enabled"))
-				if val ~= nil then
-					update("AutoPrestige", val, "Auto Prestige")
-				end
-				local res = helper(apply(entry, "Prestige Stop At"))
-				if res then
-					update("PrestigeStopAt", loop(math.floor(res + 0.5), 1, 5), "Prestige Stop At")
-				end
-				if apply(entry, "Gold Requirement") ~= nil then
-					step("Prestige Gold Requirement")
-				end
-			end
-			local node = apply(opts, "Farm Slot")
-			local inst = type(node) == "string" and label[node:upper()] or (helper(node) and loop(math.floor(node), 1, 3)) or nil
-			if inst then
-				update("Slot", inst, "Farm Slot")
-				update("AutoSelect", true, "Auto Select Slot")
-			end
-			if apply(opts, "Colossal Raid") == true then
-				update("RaidSelect", "Colossal Titan", "Colossal Raid")
-				update("RaidLevel", "Aberrant", "Colossal Raid (level)")
-				update("AutoCreateRaid", true, "Colossal Raid (auto create)")
-				update("AutoStartRaid", true, "Colossal Raid (auto start)")
-			end
-			local data = apply(opts, "Families")
-			if type(data) == "table" then
-				local cur, prev = {}, false
-				local function cb(key)
-					if type(key) ~= "table" then
-						return
-					end
-					for i, v in ipairs(key) do
-						if type(v) == "string" then
-							v = v:gsub("[=;]", ""):match("^%s*(.-)%s*$")
-							if v ~= "" then
-								cur[v:upper()] = "Keep"
-								prev = true
-							end
-						end
-					end
-				end
-				local tmp = apply(data, "Auto Roll")
-				if type(tmp) == "table" then
-					local res = handler(apply(tmp, "Enabled"))
-					if res ~= nil then
-						update("AutoSpin", res, "Auto Roll")
-					end
-					cb(apply(tmp, "Families"))
-					if apply(tmp, "Lock Spins") ~= nil then
-						step("Auto Roll > Lock Spins")
-					end
-				end
-				local res = apply(data, "Auto Storage")
-				if type(res) == "table" and apply(res, "Enabled") == true then
-					update("SpinOnKeep", "Store", "Auto Storage")
-					cb(apply(res, "Families"))
-				end
-				if prev then
-					local val = {}
-					for i, v in pairs(cur) do
-						val[#val + 1] = i .. "=" .. v
-					end
-					table.sort(val)
-					update("SpinFamilyRules", table.concat(val, ";"), "Families")
-				end
-			end
-			local out = apply(opts, "Craft Perks")
-			if type(out) == "table" then
-				local tmp = handler(apply(out, "Enabled"))
-				if tmp ~= nil then
-					update("AutoCraftPerks", tmp, "Craft Perks")
-				end
-				local val = apply(out, "Chance")
-				if type(val) == "table" then
-					for i, v in pairs({
-						Rare = "CraftChanceCommonRare",
-						Epic = "CraftChanceRareEpic",
-						Legendary = "CraftChanceEpicLegendary",
-						Mythic = "CraftChanceLegendaryMythic",
-					}) do
-						local res = helper(apply(val, i))
-						if res then
-							update(v, loop(math.floor(res + 0.5), 0, 100), "Craft Chance " .. i)
-						end
-					end
-				end
-				for i, v in pairs({
-					Epic = "CraftRareEpic",
-					Legendary = "CraftEpicLegendary",
-					Mythic = "CraftLegendaryMythic",
-				}) do
-					local res = handler(apply(out, "Craft " .. i))
-					if res ~= nil then
-						update(v, res, "Craft " .. i)
-					end
-				end
-			end
-			local prev = apply(opts, "Skill Trees")
-			if type(prev) == "table" then
-				local cur = handler(apply(prev, "Enabled"))
-				if cur ~= nil then
-					update("AutoUpgradeSkills", cur, "Skill Trees")
-				end
-				for i, v in ipairs({ "Left", "Middle", "Right" }) do
-					local tmp = apply(prev, v)
-					if type(tmp) == "table" then
-						local val = handler(apply(tmp, "Enabled"))
-						if val ~= nil then
-							update("Skill" .. v, val, "Skill " .. v)
-						end
-						local res = apply(tmp, "Skill")
-						if type(res) == "string" then
-							if callback(tbl[v], res) then
-								update("Skill" .. v .. "Pick", res, "Skill " .. v .. " Path")
-							else
-								step("Skill " .. v .. " Path (" .. res .. ")")
-							end
-						end
-					end
-				end
-				if apply(prev, "Upgrade Priority") ~= nil then
-					step("Skill Upgrade Priority")
-				end
-			end
-			local cur = apply(opts, "Performance")
-			if type(cur) == "table" then
-				local tmp = apply(cur, "FPS Lock")
-				if type(tmp) == "table" then
-					local val = handler(apply(tmp, "Enabled"))
-					if val ~= nil then
-						list.EnableFPSLock = val
-						buf[#buf + 1] = "FPS Lock"
-					end
-					local res = helper(apply(tmp, "FPS"))
-					if res then
-						list.FPSLimit = loop(math.floor(res + 0.5), 1, 9999)
-						buf[#buf + 1] = "FPS Limit"
-					end
-				end
-				if apply(cur, "FPS Boost") ~= nil then
-					step("FPS Boost")
-				end
-			end
-			for i, v in ipairs(kind) do
-				if apply(opts, v) ~= nil then
-					step(v)
-				end
-			end
-			return { cfg = cfg, hub = list, applied = buf, skipped = mode }
-		end
-		Hub.Legacy.Parse = retry
-		Hub.Legacy.Translate = run
-		function Hub.Legacy.Summary(key)
-			local val = #key.applied .. " applied"
-			if #key.skipped > 0 then
-				val = val .. ", " .. #key.skipped .. " not supported"
-			end
-			return val
-		end
-		local ok2, res = pcall(function()
-			return type(getgenv) == "function" and getgenv() or nil
-		end)
-		local val = ok2 and res and res.Configs or nil
-		if type(val) == "table" then
-			local ok, err = pcall(run, val)
-			if ok and err then
-				ConfigStore.ApplyCfg({ Cfg = err.cfg })
-				Hub.LegacyHub = err.hub
-				Hub.say("Loaded getgenv().Configs: " .. Hub.Legacy.Summary(err))
-				if #err.skipped > 0 then
-					Hub.say("Not supported (skipped): " .. table.concat(err.skipped, ", "))
-				end
-			end
-		end
-	end
-	Settings.JoinDelay = clampDelay(Settings.JoinDelay)
-	Settings.MissionJoinDelay = clampDelay(Settings.MissionJoinDelay)
-	Settings.AdvMissionJoinDelay = clampDelay(Settings.AdvMissionJoinDelay)
-	Settings.RaidJoinDelay = clampDelay(Settings.RaidJoinDelay)
-	Settings.WaveJoinDelay = clampDelay(Settings.WaveJoinDelay)
-	local accentList
-	local stylePullDown, copyToClipboard, UI, Window, data6, data7, data8, setStatusText, stripRichText, isTextWidget, findGuiAncestor, findGuiButton, selectGuiObject, data9, selectCharacter, accountTab, findByPath, data10, formatNumber, clickByPath, invokeGuiButton
-	do
-		do
-			local accentTable = {
-				{
-					"Black",
-					"#9A9AA0",
-					{ Background = "#000000", View = "#090909", Sidebar = "#050505", Titlebar = "#141414", Menu = "#101010" },
-				},
-				{
-					"Midnight",
-					"#4C6EF5",
-					{ Background = "#05080F", View = "#0A0F1A", Sidebar = "#070B14", Titlebar = "#131C30", Menu = "#0E1524" },
-				},
-				{ "Red", "#FF1E3C" },
-				{ "Crimson", "#FF1E3C" },
-				{ "Blood", "#FF1E3C" },
-				{ "Sky", "#64D2FF" },
-				{ "Cyan", "#00C7E6" },
-				{ "Teal", "#30B0C7" },
-				{ "Turquoise", "#40E0D0" },
-				{ "Aqua", "#00E5FF" },
-				{ "Mint", "#63E6BE" },
-				{ "Emerald", "#10B981" },
-				{ "Forest", "#2E8B57" },
-				{ "Lime", "#A3E635" },
-				{ "Neon Green", "#39FF14" },
-				{ "Olive", "#8A9A2B" },
-				{ "Gold", "#FFC83D" },
-				{ "Amber", "#FFA726" },
-				{ "Sand", "#D9B97A" },
-				{ "Sunset", "#FF7A45" },
-				{ "Peach", "#FF9E80" },
-				{ "Coral", "#FF6F61" },
-				{ "Cherry", "#E0245E" },
-				{ "Crimson", "#DC143C" },
-				{ "Maroon", "#A52A2A" },
-				{ "Rose", "#FF5C8A" },
-				{ "Hot Pink", "#FF2E93" },
-				{ "Magenta", "#E040FB" },
-				{ "Violet", "#8B5CF6" },
-				{ "Lavender", "#B39DDB" },
-				{ "Indigo", "#5E5CE6" },
-				{ "Ocean", "#1E88E5" },
-				{ "Navy", "#3A5BA0" },
-				{ "Slate", "#7C8DA6" },
-				{ "Silver", "#B0B7C3" },
-				{ "Brown", "#A2845E" },
-			}
-			local function helper(key, obj)
-				local prev = Color3.fromHex(obj)
-				local val, tmp, cur = prev:ToHSV()
-				local res = Color3.fromHSV(val, math.min(tmp * 0.9 + 0.1, 1), math.min(cur * 0.22, 0.26))
-				local tbl = {
-					SwitchAccent = prev,
-					Selection = res,
-					SelectionFocused = prev,
-					SelectionFocusedAccent = Color3.fromHex("#FFFFFF"),
-					Toggle = { SwitchOn = prev },
-					Button = { FillPrimary = ColorSequence.new(prev) },
-				}
-				MacUI.Accents[key] = { _id = key, Dark = tbl, Light = tbl }
-			end
-			do
-				local val = Color3.fromHex("#A5ACB8")
-				local res = {
-					SwitchAccent = val,
-					Selection = Color3.fromHex("#22262C"),
-					SelectionFocused = val,
-					SelectionFocusedAccent = Color3.fromHex("#FFFFFF"),
-					Toggle = { SwitchOn = val },
-					Button = { FillPrimary = ColorSequence.new(val) },
-				}
-				MacUI.Accents.Dark = { _id = "Dark", Dark = res, Light = res }
-			end
-			accentList = { "Blue", "Purple", "Pink", "Red", "Orange", "Yellow", "Green", "Graphite", "Dark" }
-			for k, item in ipairs(accentTable) do
-				pcall(helper, item[1], item[2], item[3])
-				if MacUI.Accents[item[1]] then
-					table.insert(accentList, item[1])
-				end
-			end
-			for i, v in pairs({
-				Blue = "#0A84FF",
-				Purple = "#BF5AF2",
-				Pink = "#FF375F",
-				Orange = "#FF9F0A",
-				Yellow = "#FFCC00",
-				Green = "#30D158",
-				Graphite = "#8E8E93",
-			}) do
-				if not MacUI.Accents[i] then
-					pcall(helper, i, v)
-				end
-			end
-		end
-		function stylePullDown(obj7)
-			pcall(function()
-				local pullDownIndicator = obj7.__instance:FindFirstChild("PullDownIndicator")
-				local indicators = pullDownIndicator and pullDownIndicator:FindFirstChild("Indicators")
-				if indicators then
-					indicators.Image = "rbxassetid://115187614425058"
-					indicators.ImageColor3 = Color3.fromRGB(255, 255, 255)
-					indicators.Size = UDim2.fromOffset(18, 18)
-					indicators.Position = UDim2.fromScale(0.5, 0.5)
-					indicators.AnchorPoint = Vector2.new(0.5, 0.5)
-				end
-			end)
-		end
-		function copyToClipboard(obj6)
-			pcall(function()
-				if setclipboard then
-					setclipboard(obj6)
-				elseif toclipboard then
-					toclipboard(obj6)
-				elseif syn and syn.write_clipboard then
-					syn.write_clipboard(obj6)
-				elseif Clipboard and Clipboard.set then
-					Clipboard.set(obj6)
-				end
-			end)
-		end
-		UI = MacUI.New({
-			Name = "AZ AOTR v2 AOTR",
-			WindowPill = true,
-			Theme = MacUI.Themes.Dark,
-			Accent = (table.find(accentList, UiProfile.Theme) and MacUI.Accents[UiProfile.Theme])
-				or MacUI.Accents[ConfigStore.DEFAULT_LOOK.Theme]
-				or MacUI.Accents.Pink,
-		})
-		cleanupHandle = UI
-		Hub.IS_TOUCH = false
+	local function stylePullDown(_) return _ end
+	local function copyToClipboard(obj6)
 		pcall(function()
-			local UserInputService = game:GetService("UserInputService")
-			Hub.IS_TOUCH = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+			if setclipboard then setclipboard(obj6)
+			elseif toclipboard then toclipboard(obj6)
+			elseif syn and syn.write_clipboard then syn.write_clipboard(obj6)
+			elseif Clipboard and Clipboard.set then Clipboard.set(obj6)
+			end
 		end)
+	end
+	local function handler12(...)
+		return "" -- MacLib uses its own icons; keep call-sites safe
+	end
+
+	local function makeControlWrapper(kind, obj, getVal, setVal, labelObj)
+		local w = { __el = obj, __kind = kind, __labelObj = labelObj }
+		setmetatable(w, {
+			__index = function(t,k)
+				if k == "Value" or k == "Text" then
+					return getVal and getVal() or rawget(t,"_v")
+				end
+				if k == "Label" then return rawget(t,"_label") end
+				if k == "Options" then return rawget(t,"_opts") end
+				if k == "__instance" then return rawget(t,"__el") end
+				return rawget(t,k)
+			end,
+			__newindex = function(t,k,v)
+				if k == "Value" or k == "Text" then
+					rawset(t,"_v", v)
+					if setVal then pcall(setVal, v) end
+					return
+				end
+				if k == "Label" then rawset(t,"_label", v); if labelObj and labelObj.UpdateName then pcall(function() labelObj:UpdateName(v) end) end return end
+				if k == "Options" then rawset(t,"_opts", v); return end
+				rawset(t,k,v)
+			end
+		})
+		return w
+	end
+
+	local function makeSectionAdapter(sec, sideName)
+		local A = { __section = sec, __side = sideName }
+		function A:Header(text) pcall(function() sec:Header({Name = tostring(text)}) end) return A end
+		function A:Paragraph(title, body) pcall(function() sec:Paragraph({Header=tostring(title), Body=tostring(body or "")}) end) return A end
+		function A:PageSection(opts)
+			opts = opts or {}
+			local P = { __sec = sec, __title = opts.Title or "Section", __sub = opts.Subtitle or "" }
+			function P:Form()
+				local F = { __sec = sec, __title = P.__title, __sub = P.__sub, __rows = 0 }
+				-- add a header for the section title once per form
+				pcall(function() sec:Header({Name = P.__title .. (P.__sub ~= "" and "" or "")}) end)
+				if P.__sub and P.__sub ~= "" then
+					pcall(function() sec:Paragraph({Header = P.__title, Body = P.__sub}) end)
+				end
+				function F:Row()
+					local pending = {title = P.__title, sub = P.__sub}
+					local R = {}
+					function R:Left()
+						local L = {}
+						function L:TitleStack(o)
+							o = o or {}
+							pending.title = o.Title or pending.title
+							pending.sub = o.Subtitle or pending.sub
+							-- return a mutable title object some code mutates (res.Title = ...)
+							local t = {Title = pending.title, Subtitle = pending.sub}
+							return t
+						end
+						return L
+					end
+					function R:Right()
+						local C = {}
+						local function name() return tostring(pending.title or "Option") end
+						local function desc() return tostring(pending.sub or "") end
+						function C:Toggle(opts)
+							opts = opts or {}
+							local val = opts.Value and true or false
+							local w
+							local obj = sec:Toggle({
+								Name = name(),
+								Default = val,
+								Callback = function(v)
+									if w then w._v = v and true or false end
+									if opts.ValueChanged then pcall(opts.ValueChanged, w, v and true or false) end
+								end,
+							}, name().."__toggle")
+							w = makeControlWrapper("toggle", obj, function() return w and w._v end, function(v)
+								w._v = v and true or false
+								pcall(function() if obj.Set then obj:Set(w._v) end end)
+							end)
+							w._v = val
+							return w
+						end
+						function C:Slider(opts)
+							opts = opts or {}
+							local val = tonumber(opts.Value) or tonumber(opts.Minimum) or 0
+							local w
+							local obj = sec:Slider({
+								Name = name(),
+								Default = val,
+								Minimum = opts.Minimum or 0,
+								Maximum = opts.Maximum or 100,
+								DisplayMethod = opts.DisplayMethod or "Value",
+								Precision = opts.Precision or 0,
+								Callback = function(v)
+									if w then w._v = v end
+									if opts.ValueChanged then pcall(opts.ValueChanged, w, v) end
+								end,
+							}, name().."__slider")
+							w = makeControlWrapper("slider", obj, function() return w and w._v end, function(v)
+								w._v = v; pcall(function() if obj.Set then obj:Set(v) end end)
+							end)
+							w._v = val
+							return w
+						end
+						function C:Button(opts)
+							opts = opts or {}
+							local label = opts.Label or opts.Name or "Run"
+							local cb = opts.Callback
+							local btnObj
+							btnObj = sec:Button({Name = name() .. " - " .. tostring(label), Callback = function(...)
+								if cb then pcall(cb, ...) end
+							end})
+							local w = makeControlWrapper("button", btnObj, function() return label end, function(v) end)
+							w.Label = label
+							w._v = label
+							function w:SetCallback(fn) cb = fn end
+							return w
+						end
+						function C:PullDownButton(opts)
+							opts = opts or {}
+							local list = _toList(opts.Options)
+							local def = opts.Value
+							local defName = list[def] or list[1] or opts.Label or ""
+							local multi = opts.Multi and true or false
+							local w
+							local obj = sec:Dropdown({
+								Name = name(),
+								Search = opts.Searchable and true or false,
+								Multi = multi,
+								Required = not multi,
+								Options = list,
+								Default = multi and (opts.Value or {}) or defName,
+								Callback = function(v)
+									if multi then
+										if w then w._v = v end
+										if opts.ValueChanged then pcall(opts.ValueChanged, w, v) end
+									else
+										local idx = _indexOf(list, v) or 1
+										if w then w._v = idx; w._label = v end
+										if opts.ValueChanged then pcall(opts.ValueChanged, w, idx) end
+									end
+								end,
+							}, name().."__dd")
+							w = makeControlWrapper("dropdown", obj, function() return w and w._v end, function(v)
+								if multi then w._v = v; pcall(function() if obj.Set then obj:Set(v) end end)
+								else local idx = tonumber(v) or _indexOf(list, tostring(v)) or 1; w._v = idx; w._label = list[idx]; pcall(function() if obj.Set then obj:Set(list[idx]) end end) end
+							end)
+							w._opts = list
+							if multi then w._v = opts.Value or {} else w._v = def or 1; w._label = defName end
+							return w
+						end
+						C.Dropdown = C.PullDownButton
+						C.ComboBox = C.PullDownButton
+						C.Segmented = C.PullDownButton
+						C.PopUpButton = C.PullDownButton
+						function C:Label(opts)
+							opts = opts or {}
+							local txt = tostring(opts.Text or opts.Value or "")
+							local w
+							local obj = sec:Paragraph({Header = name(), Body = txt})
+							w = makeControlWrapper("label", obj, function() return w and w._text end, function(v)
+								w._text = tostring(v or "")
+								pcall(function() if obj.UpdateBody then obj:UpdateBody(w._text) end end)
+							end)
+							w._text = txt
+							w.Text = txt
+							setmetatable(w, {
+								__index = function(t,k)
+									if k=="Text" or k=="Value" then return rawget(t,"_text") end
+									return rawget(t,k)
+								end,
+								__newindex = function(t,k,v)
+									if k=="Text" or k=="Value" then rawset(t,"_text", tostring(v)); pcall(function() if obj and obj.UpdateBody then obj:UpdateBody(rawget(t,"_text")) end end) return end
+									rawset(t,k,v)
+								end
+							})
+							return w
+						end
+						function C:TextField(opts)
+							opts = opts or {}
+							local val = tostring(opts.Value or opts.Text or "")
+							local w
+							local obj = sec:Input({
+								Name = name(),
+								Placeholder = opts.Placeholder or "",
+								AcceptedCharacters = "All",
+								Callback = function(input)
+									if w then w._v = input end
+									if opts.ValueChanged then pcall(opts.ValueChanged, w, input) end
+									if opts.TextChanged then pcall(opts.TextChanged, w, input) end
+								end,
+								onChanged = function(input)
+									if w then w._v = input end
+									if opts.TextChanged then pcall(opts.TextChanged, w, input) end
+								end,
+							}, name().."__input")
+							w = makeControlWrapper("input", obj, function() return w and w._v end, function(v)
+								w._v = tostring(v or ""); pcall(function() if obj.Set then obj:Set(w._v) end end)
+							end)
+							w._v = val
+							return w
+						end
+						C.Input = C.TextField
+						C.TextBox = C.TextField
+						function C:Keybind(opts)
+							opts = opts or {}
+							local obj = sec:Keybind({Name=name(), Default=opts.Value or opts.Default or Enum.KeyCode.RightShift, Callback=function(v) if opts.ValueChanged then pcall(opts.ValueChanged, nil, v) end end}, name().."__keybind")
+							return makeControlWrapper("keybind", obj, function() return nil end, function() end)
+						end
+						function C:Colorpicker(opts)
+							opts = opts or {}
+							local obj = sec:Colorpicker({Name=name(), Default=opts.Value or opts.Color or Color3.fromRGB(255,255,255), Callback=function(v) if opts.ValueChanged then pcall(opts.ValueChanged, nil, v) end end}, name().."__color")
+							return makeControlWrapper("color", obj, function() return nil end, function() end)
+						end
+						return C
+					end
+					return R
+				end
+				function F:Toggle(opts) -- some code may call directly
+					local r = F:Row(); r:Left():TitleStack({Title=opts.Name or P.__title, Subtitle=opts.Description or P.__sub}); return r:Right():Toggle(opts)
+				end
+				return F
+			end
+			function P:Tab(_) return P end
+			return P
+		end
+		function A:Tab(_) return A end
+		function A:Selected() end
+		return A
+	end
+
+	local function MakeTab(tabObj, defaultSide)
+		local left = tabObj:Section({Side="Left"})
+		local right = tabObj:Section({Side="Right"})
+		local sideToggle = 0
+		local t = {}
+		function t:PageSection(opts)
+			-- alternate left/right for balance, but keep deterministic by title hash
+			sideToggle = sideToggle + 1
+			local sec = (sideToggle % 2 == 1) and left or right
+			-- some pages should be forced? we'll handle via overrides
+			return makeSectionAdapter(sec, (sideToggle % 2 == 1) and "Left" or "Right"):PageSection(opts)
+		end
+		function t:Section(opts) return t:PageSection(opts) end
+		t.__left = left; t.__right = right
+		return t
+	end
+		-- MacLib window (replaces MacUI window)
 		local data3 = UDim2.fromOffset(850, 530)
-		pcall(function()
-			local obj = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-			local GuiService, val = game:GetService("GuiService"):GetGuiInset()
-			local viX = obj.X - GuiService.X - val.X
-			local viY = obj.Y - GuiService.Y - val.Y
-			if Hub.IS_TOUCH then
-				data3 = UDim2.fromOffset(math.clamp(viX - 80, 300, 640), math.clamp(viY - 90, 200, 340))
-			else
-				data3 = UDim2.fromOffset(math.clamp(obj.X - 30, 320, 850), math.clamp(obj.Y - 30, 240, 530))
-			end
-		end)
-		Window = UI:Window({
-			Title = "Attack on Titan Revolution",
-			Subtitle = "AZ AOTR v2 | v32",
-			Size = data3,
-			Resizable = true,
-			Draggable = true,
-			UIBlur = false,
-			Dropshadow = false,
+		local _window = MacLib:Window({
+			Title = "AZ AOTR v2",
+			Subtitle = "Attack on Titan Revolution - rebuilt UI",
+			Size = UDim2.fromOffset(980, 620),
+			DragStyle = 1,
+			DisabledWindowControls = {},
+			ShowUserInfo = true,
+			Keybind = Enum.KeyCode.RightShift,
+			AcrylicBlur = true,
 		})
+
+		-- shim: old code expects Window.Minimized / Window.__instance / Window.Dropshadow
+		Window = setmetatable({ __mac = _window, Minimized = false, Dropshadow = false, __instance = nil }, {
+			__index = function(t,k)
+				if k == "Minimized" then return rawget(t,"Minimized") end
+				return _window[k]
+			end,
+			__newindex = function(t,k,v)
+				if k == "Minimized" then
+					rawset(t,"Minimized", v)
+					pcall(function()
+						if v then _window:Hide() else _window:Show() end
+					end)
+					return
+				end
+				rawset(t,k,v)
+			end
+		})
+
 		Widgets.Defaults.UIBlur = false
-		Widgets.Defaults.Dropshadow = Window.Dropshadow
+		Widgets.Defaults.Dropshadow = false
+		UI = UI or setmetatable({}, {__index=function(_,k)
+			if k == "SetTheme" then return function(_,v) pcall(function() MacLib:SetTheme(v) end) end end
+			if k == "SetAccent" then return function(_,v) pcall(function() MacLib:SetAccent(v) end) end
+			if k == "Notify" then return function(_,opts) pcall(function() _window:Notify(opts) end) end
+			return function() end
+		end})
 		Hub.MenuTouched = false
 		Hub.MenuEarlyHidden = false
 		do
 			local res = type(Profile) == "table" and Profile.Hub
 			if type(res) == "table" and res.AutoHideMenu == true then
-				local ok = pcall(function()
-					Window.Minimized = true
-				end)
+				local ok = pcall(function() Window.Minimized = true end)
 				Hub.MenuEarlyHidden = ok
 			end
 		end
 		Hub.prof("window created")
-		do
-			local data = setmetatable({}, { __mode = "k" })
-			Hub.LogoAsset = nil
-			function Hub.SetLogo(src)
-				if type(src) ~= "string" or src == "" then
+
+		-- debounce helper (used by some buttons)
+		if not debounce then
+			function debounce(btn, fn)
+				if not btn then return end
+				local busy = false
+				-- preferred: our wrapper supports SetCallback
+				if type(btn.SetCallback) == "function" then
+					btn:SetCallback(function(...)
+						if busy then return end
+						busy = true
+						task.spawn(function()
+							pcall(fn, ...)
+							task.wait(0.3)
+							busy = false
+						end)
+					end)
 					return
 				end
-				Hub.LogoAsset = src
-				for i in pairs(data) do
-					pcall(function()
-						i.Image = src
-						i.Visible = true
-						local sHCrestPlate = i.Parent and i.Parent:FindFirstChild("SH_CrestPlate")
-						if sHCrestPlate then
-							sHCrestPlate.Visible = false
-						end
-					end)
-				end
-			end
-			function Hub.LogoTarget(arg)
-				data[arg] = true
-				return Hub.LogoAsset
-			end
-			local out = {}
-			Hub.Mac = out
-			function out.win()
-				local ok, res = pcall(function()
-					if not (Window and Window.__instance) then
-						return nil
-					end
-					if not Window.__instance:IsA("GuiObject") then
-						return nil
-					end
-					return Window.__instance
-				end)
-				if ok then
-					return res
-				end
-				return nil
-			end
-			local tbl = { at = 0, n = -1, list = nil }
-			function out.below()
-				local val = out.win()
-				if not val then
-					return nil
-				end
-				local ok, res = pcall(function()
-					return val:GetDescendants()
-				end)
-				if not ok or type(res) ~= "table" then
-					return nil
-				end
-				local now = os.clock()
-				if tbl.list and tbl.n == #res and now - tbl.at < 1 then
-					return tbl.list
-				end
-				tbl = { at = now, n = #res, list = res }
-				return res
-			end
-			local function cb(input)
-				local val, tmp = pcall(function()
-					return input.R
-				end)
-				local ok2, err = pcall(function()
-					return input.G
-				end)
-				local ok, res = pcall(function()
-					return input.B
-				end)
-				if not (val and ok2 and ok) then
-					return nil
-				end
-				if type(tmp) ~= "number" or type(err) ~= "number" or type(res) ~= "number" then
-					return nil
-				end
-				return 0.299 * tmp + 0.587 * err + 0.114 * res
-			end
-			local function isA(obj)
-				local tmp, cur = nil, nil
-				for i, v in ipairs(out.below() or {}) do
-					local ok2, err = pcall(function()
-						return v:IsA("TextLabel")
-					end)
-					if ok2 and err then
-						local ok, res = pcall(function()
-							return v.TextColor3
-						end)
-						local val = (ok and res ~= nil) and cb(res) or nil
-						if val and (cur == nil or (obj and val > cur) or (not obj and val < cur)) then
-							tmp, cur = res, val
-						end
-					end
-				end
-				return tmp
-			end
-			function out.ink()
-				return isA(true)
-			end
-			function out.dim()
-				local res = isA(false)
-				return res
-			end
-			function out.hair()
-				for i, v in ipairs(out.below() or {}) do
-					local val, tmp = pcall(function()
-						return v:IsA("UIStroke")
-					end)
-					if val and tmp then
-						local ok2, err = pcall(function()
-							return v.Transparency
-						end)
-						local ok, res = pcall(function()
-							return v.Color
-						end)
-						if ok2 and ok and type(err) == "number" and err < 0.9 and res ~= nil then
-							return res
-						end
-					end
-				end
-				return nil
-			end
-			function out.accent()
-				for i, v in ipairs(out.below() or {}) do
-					local ok, res, ok2, val = pcall(function()
-						return v.Name, v.BackgroundTransparency, v.BackgroundColor3
-					end)
-					if ok and res == "SidebarItem" and type(ok2) == "number" and ok2 < 0.9 and val ~= nil then
-						return val
-					end
-				end
-				return nil
-			end
-			function out.panel(item)
-				local cur = item
-				local tmp = out.win()
-				local val = 0
-				while cur and val < 24 do
-					val = val + 1
-					local ok, res, ok2 = pcall(function()
-						return cur.BackgroundTransparency, cur.BackgroundColor3
-					end)
-					if ok and type(res) == "number" and res < 0.5 and ok2 ~= nil then
-						return ok2
-					end
-					if cur == tmp then
-						break
-					end
-					cur = cur.Parent
-				end
-				return nil
-			end
-			function out.face()
-				for i, v in ipairs(out.below() or {}) do
-					local ok2, err = pcall(function()
-						return v:IsA("TextLabel")
-					end)
-					if ok2 and err then
-						local ok, res = pcall(function()
-							return v.FontFace
-						end)
-						if ok and res ~= nil then
-							return res
-						end
-					end
-				end
-				return nil
-			end
-			function out.cap(inst)
-				local prev = 999
-				local cur = inst and inst.Parent
-				local tmp = out.win()
-				local val = 0
-				while cur and val < 24 do
-					val = val + 1
-					local ok2, err = pcall(function()
-						return cur:FindFirstChildOfClass("UICorner")
-					end)
-					if ok2 and err then
-						local ok, res = pcall(function()
-							return err.CornerRadius.Offset
-						end)
-						if ok and type(res) == "number" and res < prev then
-							prev = res
-						end
-					end
-					if cur == tmp then
-						break
-					end
-					cur = cur.Parent
-				end
-				return prev
-			end
-			function out.corner(parent, key)
-				local uICorner = parent:FindFirstChildOfClass("UICorner")
-				if not uICorner then
-					uICorner = Instance.new("UICorner")
-					uICorner.Parent = parent
-				end
+				-- fallback: hook internal button if present
 				pcall(function()
-					local res = out.cap(parent)
-					uICorner.CornerRadius = UDim.new(0, math.min(key, res))
+					local el = btn.__el
+					local b = el and (el.Button or el.button or el.MainButton)
+					if b and b.MouseButton1Click then
+						b.MouseButton1Click:Connect(function()
+							if busy then return end
+							busy = true
+							task.spawn(function() pcall(fn) task.wait(0.3) busy=false end)
+						end)
+					end
 				end)
-				return uICorner
 			end
 		end
-		Hub.MobileFix = {}
+
+		-- MacUI.Components.Section shim -> MacLib TabGroup + Tabs (approved mapping)
+		MacUI = MacUI or {}
+		MacUI.Components = MacUI.Components or {}
+
+		local _tabGroups = {}
+		local _tabByName = {}
+		local function _mkTab(group, name, icon)
+			local tab = group:Tab({ Name = name, Image = icon or "rbxassetid://10723407389" })
+			local wrapped = MakeTab(tab)
+			wrapped.__macTab = tab
+			wrapped.__name = name
+			_tabByName[name] = wrapped
+			return wrapped
+		end
+
+		-- Approved tab structure
+		local _gMain = _window:TabGroup()
+		local _gMode = _window:TabGroup()
+		local _gOther = _window:TabGroup()
+		local TAB_HOME = _mkTab(_gMain, "Home", "rbxassetid://10723407389")
+		local TAB_FARM = _mkTab(_gMain, "Auto Farm", "rbxassetid://10734950309")
+		local TAB_MISSIONS = _mkTab(_gMode, "Missions", "rbxassetid://10734923549")
+		local TAB_RAID = _mkTab(_gMode, "Raid", "rbxassetid://10734949856")
+		local TAB_WAVE = _mkTab(_gMode, "Wave", "rbxassetid://10734950309")
+		local TAB_QS = _mkTab(_gMode, "Quest & Skills", "rbxassetid://10734950309")
+		local TAB_LOBBY = _mkTab(_gMain, "Lobby/Progression", "rbxassetid://10723407389")
+		local TAB_MARKET = _mkTab(_gOther, "Market", "rbxassetid://10734949856")
+		local TAB_WEBHOOK = _mkTab(_gOther, "Webhook", "rbxassetid://10734950309")
+		local TAB_SETTINGS = _mkTab(_gOther, "Settings", "rbxassetid://10734950309")
+
+		-- Global UI settings (requested)
 		do
-			local mobileFix = Hub.MobileFix
-			local GuiService = game:GetService("GuiService")
-			local function service()
-				local val = {}
-				pcall(function()
-					if type(gethui) == "function" then
-						val[#val + 1] = gethui()
-					end
-				end)
-				pcall(function()
-					val[#val + 1] = game:GetService("CoreGui")
-				end)
-				val[#val + 1] = PlayerGui
-				return val
-			end
-			function mobileFix.FindFrame()
-				local vhX = data3.X.Offset
-				for i, k in ipairs(service()) do
-					local ok, res = pcall(function()
-						return k:GetDescendants()
-					end)
-					if ok then
-						for i, v in ipairs(res) do
-							if v:IsA("TextLabel") and v.Text == "Attack on Titan Revolution" then
-								local val, parent = nil, v.Parent
-								while parent and not parent:IsA("ScreenGui") do
-									if parent:IsA("GuiObject") and math.abs(parent.AbsoluteSize.X - vhX) <= vhX * 0.15 then
-										val = parent
-									end
-									parent = parent.Parent
-								end
-								if val then
-									return val, parent
-								end
-							end
-						end
-					end
-				end
-				return nil
-			end
-			function mobileFix.Get()
-				if mobileFix.cache and mobileFix.cache.Parent then
-					return mobileFix.cache, mobileFix.cacheGui
-				end
-				local frame, val = mobileFix.FindFrame()
-				mobileFix.cache, mobileFix.cacheGui = frame, val
-				return frame, val
-			end
-			function mobileFix.Fit(item, input)
-				if not (item and item.Parent) then
-					return false
-				end
-				local currentCamera = workspace.CurrentCamera
-				local obj = currentCamera and currentCamera.ViewportSize or Vector2.new(1280, 720)
-				local zero, node = Vector2.zero, Vector2.zero
-				pcall(function()
-					zero, node = GuiService:GetGuiInset()
-				end)
-				local inst = input and input.IgnoreGuiInset
-				local data = inst and 0 or zero.Y
-				local wZAbsolutePosition, wZAbsoluteSize = item.AbsolutePosition, item.AbsoluteSize
-				local out = 8
-				local prev = (inst and zero.Y or 0) + out
-				local xcY = obj.Y - data - out
-				local tmp, cur = 0, 0
-				if wZAbsolutePosition.Y + wZAbsoluteSize.Y > xcY then
-					cur = xcY - (wZAbsolutePosition.Y + wZAbsoluteSize.Y)
-				end
-				if wZAbsolutePosition.Y + cur < prev then
-					cur = prev - wZAbsolutePosition.Y
-				end
-				local val, xcX = out, obj.X - out
-				if wZAbsolutePosition.X + wZAbsoluteSize.X > xcX then
-					tmp = xcX - (wZAbsolutePosition.X + wZAbsoluteSize.X)
-				end
-				if wZAbsolutePosition.X + tmp < val then
-					tmp = val - wZAbsolutePosition.X
-				end
-				if math.abs(tmp) < 1 and math.abs(cur) < 1 then
-					return true
-				end
-				local pos = item.Position
-				item.Position = UDim2.new(pos.X.Scale, pos.X.Offset + tmp, pos.Y.Scale, pos.Y.Offset + cur)
-				return true
-			end
-			function mobileFix.Dump(key)
-				local res, cur = mobileFix.Get()
-				local currentCamera = workspace.CurrentCamera
-				local tmp = currentCamera and currentCamera.ViewportSize or Vector2.zero
-				local zero, val = Vector2.zero, Vector2.zero
-				pcall(function()
-					zero, val = GuiService:GetGuiInset()
-				end)
-				Hub.out(
-					("[AZ AOTR v2][UI %s] touch=%s viewport=%dx%d inset top=%d bottom=%d window=%dx%d"):format(
-						tostring(key),
-						tostring(Hub.IS_TOUCH),
-						tmp.X,
-						tmp.Y,
-						zero.Y,
-						val.Y,
-						data3.X.Offset,
-						data3.Y.Offset
-					)
-				)
-				if res then
-					Hub.out(
-						("[AZ AOTR v2][UI %s] frame=%s pos=(%d,%d) size=(%d,%d) gui=%s ignoreInset=%s"):format(
-							tostring(key),
-							res:GetFullName(),
-							res.AbsolutePosition.X,
-							res.AbsolutePosition.Y,
-							res.AbsoluteSize.X,
-							res.AbsoluteSize.Y,
-							cur and cur.Name or "?",
-							tostring(cur and cur.IgnoreGuiInset)
-						)
-					)
-				else
-					Hub.out(
-						"[AZ AOTR v2][UI " .. tostring(key) .. "] ไม่พบเฟรมหน้าต่าง"
-					)
-				end
-			end
-			if Hub.IS_TOUCH then
-				task.spawn(function()
-					repeat
-						task.wait(0.5)
-					until Hub.Built or Hub.Failed or not (isAlive and isAlive())
-					if not (isAlive and isAlive()) then
-						return
-					end
-					local tmp = false
-					for i = 1, 40 do
-						task.wait(0.5)
-						local res, val = mobileFix.Get()
-						if res then
-							if not tmp then
-								tmp = true
-								mobileFix.Dump("before")
-							end
-							pcall(mobileFix.Fit, res, val)
-						end
-					end
-					mobileFix.Dump("after")
-					while isAlive and isAlive() do
-						task.wait(1.5)
-						local res, val = mobileFix.Get()
-						if res then
-							pcall(mobileFix.Fit, res, val)
-						end
-					end
-				end)
-			end
+			local uiSec = TAB_SETTINGS.__left
+			local g = makeSectionAdapter(uiSec, "Left")
+			local f = g:PageSection({Title="UI Settings", Subtitle="Global interface options"}):Form()
+			local r1 = f:Row(); r1:Left():TitleStack({Title="Acrylic Blur", Subtitle="Toggle window blur effect"})
+			r1:Right():Toggle({Value=true, ValueChanged=function(_,v)
+				pcall(function() _window:SetAcrylicBlur(v and true or false) end)
+			end})
+			local r2 = f:Row(); r2:Left():TitleStack({Title="Notifications", Subtitle="Enable/disable window notifications"})
+			Hub._notifEnabled = true
+			r2:Right():Toggle({Value=true, ValueChanged=function(_,v) Hub._notifEnabled = v and true or false end})
+			local r3 = f:Row(); r3:Left():TitleStack({Title="Show User Info", Subtitle="Show account info in the title bar"})
+			r3:Right():Toggle({Value=true, ValueChanged=function(_,v)
+				pcall(function() _window:SetUserInfoState(v and true or false) end)
+			end})
+			local r4 = f:Row(); r4:Left():TitleStack({Title="Minimize Keybind", Subtitle="RightShift toggles the window"})
+			r4:Right():Keybind({Value=Enum.KeyCode.RightShift, ValueChanged=function(_,v)
+				pcall(function() _window:SetKeybind(v) end)
+			end})
+				Hub._notifEnabled = true
 		end
-		task.wait()
-		pcall(function()
-			Window.Maximized = false
-		end)
-		task.delay(4, function()
-			pcall(function()
-				if Window.Maximized then
-					Window.Maximized = false
-				end
-			end)
-		end)
+
+		local _titleMap = {
+			["Menu Lobby"] = TAB_LOBBY,
+			["Account"] = TAB_HOME,
+			["Auto Farm"] = TAB_FARM,
+			["Auto Quest"] = TAB_QS,
+			["Auto Skill"] = TAB_QS,
+			["Lobby"] = TAB_LOBBY,
+			["Progression"] = TAB_LOBBY,
+			["Skill Trees"] = TAB_QS,
+			["Perks"] = TAB_QS,
+			["Missions"] = TAB_MISSIONS,
+			["Wave Mode"] = TAB_WAVE,
+			["Raid Mode"] = TAB_RAID,
+			["Market"] = TAB_MARKET,
+			["Webhook"] = TAB_WEBHOOK,
+			["Advanced"] = TAB_SETTINGS,
+			["Server"] = TAB_SETTINGS,
+			["Windows"] = TAB_SETTINGS,
+			["Cursor"] = TAB_SETTINGS,
+			["Language"] = TAB_SETTINGS,
+			["Config"] = TAB_SETTINGS,
+			["Menu"] = TAB_HOME,
+			["Settings"] = TAB_SETTINGS,
+		}
+
+		function MacUI.Components.Section(win, opts)
+			opts = opts or {}
+			local section = { __name = opts.Title or "Menu" }
+			function section:Tab(topts)
+				topts = topts or {}
+				local name = topts.Title or topts.Name or "Tab"
+				local mapped = _titleMap[name]
+				if mapped then return mapped end
+				-- fallback: create in settings group
+				return _mkTab(_gOther, name)
+			end
+			function section:PageSection(opts)
+				local tab = section:Tab({Title = opts and opts.Title or section.__name})
+				return tab:PageSection(opts)
+			end
+			_tabGroups[#_tabGroups+1] = section
+			return section
+		end
+
+		-- notification helper used by old code
+		local function notify(title, content, duration)
+			if Hub._notifEnabled == false then return end
+			pcall(function() _window:Notify({Title=tostring(title or "AZ AOTR"), Description=tostring(content or ""), Lifetime=tonumber(duration) or 4}) end)
+		end
+		Hub.Notify = notify
+
 		local menuSection = MacUI.Components.Section(Window, { Title = "Menu", Disclosure = false })
 		task.wait()
 		data6 = menuSection:Tab({ Title = "Menu Lobby", Icon = handler12("houseDoorFill", "houseFill", "personCircleFill") })

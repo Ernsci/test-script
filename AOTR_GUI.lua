@@ -130,7 +130,6 @@ local TweenCfg = {
 	DamageFactorMin = 0.10,
 	DamageFactorMax = 1.00,
 	NoClip = true,
-	UseM1Click = true,
 	RetargetSeconds = 0.15,
 	AutoReloadRefill = true,
 }
@@ -145,30 +144,32 @@ local function cleanupTweenFarm()
 end
 
 local function findNape(model)
+	-- free.luau style
 	if not model or not model.Parent then return nil end
-	local hitboxes=model:FindFirstChild("Hitboxes")
-	local hit=hitboxes and hitboxes:FindFirstChild("Hit")
-	local nape = (hit and hit:FindFirstChild("Nape")) or (hitboxes and hitboxes:FindFirstChild("Nape")) or model:FindFirstChild("Nape", true)
+	local hitboxes = model:FindFirstChild("Hitboxes")
+	local hit = hitboxes and hitboxes:FindFirstChild("Hit")
+	local nape = hit and hit:FindFirstChild("Nape")
 	if nape and nape:IsA("BasePart") then return nape end
 	return nil
 end
-local function titanAlive(model)
-	if not model or not model.Parent then return false end
-	local h=model:FindFirstChildOfClass("Humanoid")
-	if h and h.Health<=0 then return false end
-	return true
-end
+
 local function pickTarget()
-	local r=getRoot(); local titans=Workspace:FindFirstChild("Titans")
-	local best,bestDist=nil,math.huge
-	if not titans then return nil end
-	for _,m in ipairs(titans:GetChildren()) do
-		if m:IsA("Model") and titanAlive(m) then
-			local tr=m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
-			local n=findNape(m)
-			if tr and n then
-				local d = r and (r.Position-tr.Position).Magnitude or math.huge
-				if d < bestDist then bestDist=d; best={model=m,nape=n,rootPart=tr,dist=d} end
+	-- free.luau style: nearest titan by HumanoidRootPart distance in Workspace.Titans
+	local titansFolder = Workspace:FindFirstChild("Titans")
+	local nearestDist = math.huge
+	local best = nil
+	local r = getRoot()
+	if not titansFolder or not r then return nil end
+	for _, titan in pairs(titansFolder:GetChildren()) do
+		if titan:IsA("Model") and titan:FindFirstChildOfClass("Humanoid") then
+			local titanroot = titan:FindFirstChild("HumanoidRootPart")
+			if titanroot then
+				local dis = (r.Position - titanroot.Position).Magnitude
+				if dis < nearestDist then
+					local nape = findNape(titan)
+					nearestDist = dis
+					best = {model=titan, nape=nape, rootPart=titanroot, dist=dis}
+				end
 			end
 		end
 	end
@@ -201,27 +202,32 @@ local function moveOrbitAboveTarget(target)
 	return true, (finalpos-r.Position).Magnitude
 end
 
-local function simulateM1Click()
-	local c=getChar(); local tool=c and c:FindFirstChildOfClass("Tool")
-	if tool then pcall(function() tool:Activate() end) end
+local function click(x, y)
+	-- free.luau style
 	pcall(function()
-		VIM:SendMouseButtonEvent(0,0,0,true,game,0)
-		task.delay(0.03, function() pcall(function() VIM:SendMouseButtonEvent(0,0,0,false,game,0) end) end)
+		local gui = game:GetService("GuiService")
+		if gui.MenuIsOpen == false then
+			if UIS.TouchEnabled then
+				VIM:SendTouchEvent(x or 1, y or 1, 1, true, false, game)
+				VIM:SendTouchEvent(x or 1, y or 1, 1, false, false, game)
+			end
+			VIM:SendMouseButtonEvent(x or 1, y or 1, 0, true, game, 0)
+			VIM:SendMouseButtonEvent(x or 1, y or 1, 0, false, game, 0)
+		end
 	end)
 end
+
 local function doHit(nape)
+	-- free.luau style
 	if not (nape and nape.Parent) then return false end
 	resolveRemotes()
-	if TweenCfg.UseM1Click then pcall(simulateM1Click) end
+	click(1,1)
 	post("Attacks","Slash",true)
 	task.wait(0.1)
-	local minf = tonumber(TweenCfg.DamageFactorMin) or 0.10
-	local maxf = tonumber(TweenCfg.DamageFactorMax) or 1.00
-	local factor = minf + (math.random() * math.max(0, maxf-minf))
-	local ok = post("Hitboxes","Register",nape,math.clamp(factor,0.1,1))
+	post("Hitboxes","Register", nape, (math.random(10, 100) / 100))
 	task.wait(0.1)
 	post("Attacks","Slash",false)
-	return ok ~= false
+	return true
 end
 
 -- =========================
@@ -700,7 +706,9 @@ task.spawn(function()
 					end
 
 					local retargetEvery = tonumber(TweenCfg.RetargetSeconds) or 0.15
-					if (now()-tweenState.lastScan) >= retargetEvery or not tweenState.target or not tweenState.target.model or not tweenState.target.model.Parent or not titanAlive(tweenState.target.model, tweenState.target.nape) then
+					local cur = tweenState.target
+					local curValid = cur and cur.model and cur.model.Parent and cur.rootPart and cur.rootPart.Parent and cur.model:FindFirstChildOfClass("Humanoid")
+					if (now()-tweenState.lastScan) >= retargetEvery or not curValid then
 						tweenState.lastScan = now()
 						local nt = pickTarget()
 						if nt then
@@ -711,20 +719,18 @@ task.spawn(function()
 							tweenState.target=nil
 							pcall(function() r.AssemblyLinearVelocity=Vector3.zero end)
 						end
-					elseif not tweenState.target.nape or not tweenState.target.nape.Parent then
-						tweenState.target.nape = findNape(tweenState.target.model)
+					elseif not cur.nape or not cur.nape.Parent then
+						cur.nape = findNape(cur.model)
 					end
 					local target=tweenState.target
-					if target and target.nape and target.nape.Parent and target.rootPart and target.rootPart.Parent then
-						local _, distToDesired = moveOrbitAboveTarget(target)
-						local dist = distToDesired or (target.rootPart.Position-r.Position).Magnitude
-						local napeDist = (target.nape.Position-r.Position).Magnitude
-						local canHit = (dist <= (tonumber(TweenCfg.HitDistance) or 150)) or (napeDist <= (tonumber(TweenCfg.HitDistance) or 150))
+					if target and target.rootPart and target.rootPart.Parent then
+						moveOrbitAboveTarget(target)
+						local dis = (r.Position - target.rootPart.Position).Magnitude
 						local hitCd = tonumber(TweenCfg.HitCooldown) or 0.9
-						if canHit and (now()-tweenState.lastHit) >= hitCd then
-							tweenState.lastHit=now()
-							local did=doHit(target.nape)
-							log("tween hit", tostring(did), "dist=", string.format("%.1f",dist), "napeDist=", string.format("%.1f",napeDist), "target=", target.model.Name)
+						if target.nape and target.nape.Parent and dis <= (tonumber(TweenCfg.HitDistance) or 150) and (now()-tweenState.lastHit) >= hitCd and (now()-(state.lastReload or 0)) >= 1 then
+							tweenState.lastHit = now()
+							local did = doHit(target.nape)
+							log("tween hit", tostring(did), "dist=", string.format("%.1f",dis), "target=", target.model.Name)
 						end
 					end
 				else
@@ -918,11 +924,6 @@ TweenSection:Toggle({
 	Callback = function(v) TweenCfg.NoClip = v; if not v then restoreCollisions() end end
 })
 TweenSection:Toggle({
-	Title = "Use M1 Click",
-	Default = true,
-	Callback = function(v) TweenCfg.UseM1Click = v end
-})
-TweenSection:Toggle({
 	Title = "Auto Reload / Refill (built-in)",
 	Desc = "Tween Farm handles refill (go to station on 0/3) and reload (1/3-2/3) automatically.",
 	Default = true,
@@ -1012,12 +1013,7 @@ ReloadSection:Button({
 local CombatSection = CombatTab:Section({ Title = "Attack / Hit (free.luau style)", Opened = true })
 CombatSection:Paragraph({
 	Title = "Tween Farm Hit",
-	Desc = "Tween Farm now uses free.luau style: M1/click + Slash + Register (random factor) + Slash. Adjust cooldown/distance in Main tab."
-})
-CombatSection:Toggle({
-	Title = "Use M1 Click",
-	Default = true,
-	Callback = function(v) TweenCfg.UseM1Click = v end
+	Desc = "Tween Farm uses free.luau style: click + Slash true -> Register(nape, random 0.1-1.0) -> Slash false. Distance/cooldown in Main tab."
 })
 
 -- ========== AUTOMATION ==========
@@ -1189,5 +1185,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27p (tween farm has built-in reload/refill, all unlocked)", Duration = 4 })
-log("GUI loaded v2026-06-27p (tween farm has built-in reload/refill, all unlocked)")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27q (tween target/move/hit same as free.luau)", Duration = 4 })
+log("GUI loaded v2026-06-27q (tween target/move/hit same as free.luau)")

@@ -132,6 +132,7 @@ local TweenCfg = {
 	NoClip = true,
 	UseM1Click = true,
 	RetargetSeconds = 0.15,
+	AutoReloadRefill = true,
 }
 local tweenState = { target=nil, lastScan=0, lastHit=0, lastNoTargetLog=0, collisionBackup=_G.__AOTR_TWEEN_COLLISION_BACKUP or {} }
 _G.__AOTR_TWEEN_COLLISION_BACKUP = tweenState.collisionBackup
@@ -736,8 +737,10 @@ task.spawn(function()
 		if not okTween then warnf("tween:", errTween) end
 
 		local okReload, errReload = pcall(function()
-			-- Reload/refill (runs when Auto Reload toggle is on, or when Tween Farm is on)
-			if state.running.reload or state.running.tweenFarm then
+			-- Reload/refill: Tween Farm has built-in reload/refill; standalone toggle works when Tween Farm is off.
+			local tweenReloadActive = state.running.tweenFarm and TweenCfg.AutoReloadRefill
+			local standaloneReloadActive = state.running.reload and (not state.running.tweenFarm)
+			if tweenReloadActive or standaloneReloadActive then
 				local setsNow,maxNow = getBladeSetCount()
 				if setsNow ~= nil then
 					local key = tostring(setsNow).."/"..tostring(maxNow)
@@ -863,7 +866,19 @@ TweenSection:Toggle({
 	Default = false,
 	Callback = function(v)
 		state.running.tweenFarm = v
-		if not v then cleanupTweenFarm(); state.refillMode=false end
+		if not v then
+			cleanupTweenFarm(); state.refillMode=false
+		else
+			if state.running.reload then
+				state.running.reload = false
+				WindUI:Notify({
+					Title = "Auto Reload/Refill",
+					Content = "Tween Farm has built-in auto reload/refill. Standalone Auto Reload was turned off to avoid conflict.",
+					Duration = 5
+				})
+				log("standalone Auto Reload disabled because Tween Farm is on")
+			end
+		end
 		log("Tween Farm:", v)
 	end
 })
@@ -906,6 +921,16 @@ TweenSection:Toggle({
 	Title = "Use M1 Click",
 	Default = true,
 	Callback = function(v) TweenCfg.UseM1Click = v end
+})
+TweenSection:Toggle({
+	Title = "Auto Reload / Refill (built-in)",
+	Desc = "Tween Farm handles refill (go to station on 0/3) and reload (1/3-2/3) automatically.",
+	Default = true,
+	Callback = function(v)
+		TweenCfg.AutoReloadRefill = v
+		if not v then state.refillMode = false end
+		log("Tween Farm Auto Reload/Refill:", v)
+	end
 })
 
 local FastFarmLocked = MainTab:Section({ Title = "Fast Farm (Ripper)", Opened = false })
@@ -950,10 +975,23 @@ end
 -- ========== COMBAT ==========
 local ReloadSection = CombatTab:Section({ Title = "Auto Reload / Refill", Opened = true })
 ReloadSection:Toggle({
-	Title = "Enable Auto Reload/Refill",
-	Desc = "0/3 refill, 1/3-2/3 reload (when broken)",
+	Title = "Enable Auto Reload/Refill (standalone)",
+	Desc = "Use when Tween Farm is OFF. 0/3 refill, 1/3-2/3 reload (when broken).",
 	Default = false,
-	Callback = function(v) state.running.reload = v; log("Auto Reload:", v) end
+	Callback = function(v)
+		if v and state.running.tweenFarm and TweenCfg.AutoReloadRefill then
+			state.running.reload = false
+			WindUI:Notify({
+				Title = "Auto Reload/Refill",
+				Content = "Auto reload/refill is already ON inside Tween Farm. Turn it off there first if you want standalone control.",
+				Duration = 5
+			})
+			log("standalone Auto Reload blocked: Tween Farm already handles reload/refill")
+			return
+		end
+		state.running.reload = v
+		log("Auto Reload:", v)
+	end
 })
 ReloadSection:Toggle({
 	Title = "Auto Refill Supplies (Gas/Supplies)",
@@ -1151,5 +1189,5 @@ ConfigSection:Button({
 	end
 })
 
-WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27o (free.luau orbit + station-travel refill, all unlocked)", Duration = 4 })
-log("GUI loaded v2026-06-27o (free.luau orbit + station-travel refill, all unlocked)")
+WindUI:Notify({ Title = "AZ-AOTR", Content = "GUI loaded v2026-06-27p (tween farm has built-in reload/refill, all unlocked)", Duration = 4 })
+log("GUI loaded v2026-06-27p (tween farm has built-in reload/refill, all unlocked)")

@@ -1,4 +1,4 @@
--- AZ AOTR v2 (based on AZ_AOTR_v2 AOTR Build AE65 source, deobfuscated/rebranded)
+-- AZ AOTR v2 (rebranded/stripped from SmoothHub AOTR AE65 deobfuscated source)
 -- Target Game: Attack on Titan Revolution (PlaceId: 13379208636, GameId/UniverseId: 4658598196)
 -- Rebranded/stripped by AZ for personal use.
 
@@ -2541,7 +2541,7 @@ local ok4, ok5 = xpcall(function(...)
 	do
 		local DEFAULT_CONFIG = ConfigStore.DEFAULT_NAME
 		local DEFAULT_LOOK = ConfigStore.DEFAULT_LOOK
-		local CONFIGS_FILE = DATA_DIR .. "/AOTR_Configs_" .. tostring(LocalPlayer.UserId) .. ".json"
+		local CONFIGS_FILE = DATA_DIR .. "/AZ_AOTR_v2_Configs_" .. tostring(LocalPlayer.UserId) .. ".json"
 		local ConfigIndex = { Autoload = nil, Active = nil, AutoSync = true, List = {} }
 		local cur = {}
 		local defaultConfig = nil

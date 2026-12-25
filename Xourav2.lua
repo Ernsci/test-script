@@ -1,4 +1,4 @@
--- Xoura Hub (AZ AOTR v2 base, Xoura-styled rebrand)
+-- Xoura Hub v2 (Xoura-styled AZ AOTR script)
 -- Target Game: Attack on Titan Revolution (PlaceId: 13379208636, GameId/UniverseId: 4658598196)
 -- Rebranded/stripped by AZ for personal use.
 
@@ -3837,7 +3837,7 @@ local ok4, ok5 = xpcall(function(...)
 				})
 			end)
 			if not ok or not res then
-				Hub.dbg("[AZ AOTR v2][ui] section: " .. tostring(res))
+				Hub.dbg("[Xoura Hub][ui] section: " .. tostring(res))
 				res = fn.T
 			end
 			return cb(res)
@@ -3854,7 +3854,7 @@ local ok4, ok5 = xpcall(function(...)
 				})
 			end)
 			if not ok or not err then
-				Hub.dbg("[AZ AOTR v2][ui] tab: " .. tostring(err))
+				Hub.dbg("[Xoura Hub][ui] tab: " .. tostring(err))
 				return nil
 			end
 			local tbl = { T = err, Win = src }
@@ -4102,7 +4102,7 @@ local ok4, ok5 = xpcall(function(...)
 	end)
 	function Hub.ReportProblem(src10, target8)
 		target8 = tostring(target8)
-		Hub.out("[AZ AOTR v2] " .. src10 .. ": " .. target8)
+		Hub.out("[Xoura Hub] " .. src10 .. ": " .. target8)
 		pcall(function()
 			if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("AZ_AOTR_v2") then
 				makefolder("AZ_AOTR_v2")
@@ -4113,13 +4113,13 @@ local ok4, ok5 = xpcall(function(...)
 		end)
 		pcall(function()
 			if type(setclipboard) == "function" then
-				setclipboard("[AZ AOTR v2 " .. tostring(Hub.BUILD) .. "] " .. src10 .. "\n" .. target8)
+				setclipboard("[Xoura Hub " .. tostring(Hub.BUILD) .. "] " .. src10 .. "\n" .. target8)
 			end
 		end)
 		pcall(function()
 			game:GetService("StarterGui"):SetCore(
 				"SendNotification",
-				{ Title = "AZ AOTR v2 - " .. src10, Text = target8:sub(1, 180) .. "  (copied to clipboard)", Duration = 30 }
+				{ Title = "Xoura Hub - " .. src10, Text = target8:sub(1, 180) .. "  (copied to clipboard)", Duration = 30 }
 			)
 		end)
 	end
@@ -5253,7 +5253,7 @@ local ok4, ok5 = xpcall(function(...)
 					zero, val = GuiService:GetGuiInset()
 				end)
 				Hub.out(
-					("[AZ AOTR v2][UI %s] touch=%s viewport=%dx%d inset top=%d bottom=%d window=%dx%d"):format(
+					("[Xoura Hub][UI %s] touch=%s viewport=%dx%d inset top=%d bottom=%d window=%dx%d"):format(
 						tostring(key),
 						tostring(Hub.IS_TOUCH),
 						tmp.X,
@@ -5266,7 +5266,7 @@ local ok4, ok5 = xpcall(function(...)
 				)
 				if res then
 					Hub.out(
-						("[AZ AOTR v2][UI %s] frame=%s pos=(%d,%d) size=(%d,%d) gui=%s ignoreInset=%s"):format(
+						("[Xoura Hub][UI %s] frame=%s pos=(%d,%d) size=(%d,%d) gui=%s ignoreInset=%s"):format(
 							tostring(key),
 							res:GetFullName(),
 							res.AbsolutePosition.X,
@@ -5279,7 +5279,7 @@ local ok4, ok5 = xpcall(function(...)
 					)
 				else
 					Hub.out(
-						"[AZ AOTR v2][UI " .. tostring(key) .. "] ไม่พบเฟรมหน้าต่าง"
+						"[Xoura Hub][UI " .. tostring(key) .. "] ไม่พบเฟรมหน้าต่าง"
 					)
 				end
 			end
@@ -6204,7 +6204,7 @@ local ok4, ok5 = xpcall(function(...)
 					table.remove(val8, 1)
 				end
 				Hub.dbg(
-					("[AZ AOTR v2] Spin %s: %s (%s)"):format(val4 and "(start)" or ("#" .. tbl.n), tbl.name, tbl.rarity)
+					("[Xoura Hub] Spin %s: %s (%s)"):format(val4 and "(start)" or ("#" .. tbl.n), tbl.name, tbl.rarity)
 				)
 				pcall(function()
 					tmp5.Text = tbl.name .. " (" .. tbl.rarity .. ")"
@@ -6378,16 +6378,29 @@ local ok4, ok5 = xpcall(function(...)
 						if not (key and key:IsA("GuiButton") and key.Visible) then
 							return false
 						end
-						local ok = pcall(function()
+						pcall(function()
 							GuiService2.SelectedObject = key
 						end)
 						task.wait(0.1)
-						pcall(function()
+						local ok = pcall(function()
 							VirtualInputManager2:SendKeyEvent(true, Enum.KeyCode.Return, false, game)
 							task.wait(0.05)
 							VirtualInputManager2:SendKeyEvent(false, Enum.KeyCode.Return, false, game)
 						end)
 						return ok
+					end,
+				},
+				{
+					name = "Mouse click",
+					run = function(size)
+						local gui = size:FindFirstAncestorOfClass("ScreenGui")
+						local guiInset = (gui and gui.IgnoreGuiInset) and Vector2.zero or GuiService2:GetGuiInset()
+						local pos = size.AbsolutePosition + size.AbsoluteSize / 2 + guiInset
+						return pcall(function()
+							VirtualInputManager2:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
+							task.wait(0.05)
+							VirtualInputManager2:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+						end)
 					end,
 				},
 			}
@@ -6664,7 +6677,7 @@ local ok4, ok5 = xpcall(function(...)
 			local function service(b)
 				pcall(function()
 					game:GetService("StarterGui")
-						:SetCore("SendNotification", { Title = "AZ AOTR v2 - Auto Spin", Text = b, Duration = 8 })
+						:SetCore("SendNotification", { Title = "Xoura Hub - Auto Spin", Text = b, Duration = 8 })
 				end)
 			end
 			local flag = nil
@@ -6695,7 +6708,7 @@ local ok4, ok5 = xpcall(function(...)
 			local function helper(x, a)
 				start(("Storing %s..."):format(probe(x)))
 				local tmp, cur = handler("Family", "Store")
-				Hub.dbg("[AZ AOTR v2] Auto Spin: Store ->", tmp, cur)
+				Hub.dbg("[Xoura Hub] Auto Spin: Store ->", tmp, cur)
 				if not tmp then
 					return false, tostring(cur)
 				end
@@ -6807,10 +6820,10 @@ local ok4, ok5 = xpcall(function(...)
 					tmp12.Value = false
 				end)
 				start(key)
-				Hub.dbg("[AZ AOTR v2] Auto Spin:", key)
+				Hub.dbg("[Xoura Hub] Auto Spin:", key)
 				pcall(function()
 					game:GetService("StarterGui")
-						:SetCore("SendNotification", { Title = "AZ AOTR v2 - Auto Spin", Text = key, Duration = 10 })
+						:SetCore("SendNotification", { Title = "Xoura Hub - Auto Spin", Text = key, Duration = 10 })
 				end)
 			end
 			task.spawn(function()
@@ -6870,7 +6883,7 @@ local ok4, ok5 = xpcall(function(...)
 										if res then
 											copy += 1
 											entry = true
-											Hub.dbg("[AZ AOTR v2] Auto Spin: stored " .. text)
+											Hub.dbg("[Xoura Hub] Auto Spin: stored " .. text)
 											service("Stored " .. text)
 										elseif val ~= "stopped" then
 											setValue(("Stopped: couldn't store %s (%s)"):format(text, val))
@@ -6896,7 +6909,7 @@ local ok4, ok5 = xpcall(function(...)
 									if not val then
 										buf += 1
 										Hub.dbg(
-											("[AZ AOTR v2] Auto Spin: roll didn't register (%d/%d) via %s"):format(
+											("[Xoura Hub] Auto Spin: roll didn't register (%d/%d) via %s"):format(
 												buf,
 												#ref,
 												tostring(tmp)
@@ -6941,7 +6954,7 @@ local ok4, ok5 = xpcall(function(...)
 		local part = accountTab
 		Hub.Guard("warning-ui", function()
 			local count = Hub.Warn
-			local cb = "AZ AOTR v2 | v27"
+			local cb = "Xoura Hub | v27"
 			local state = part:PageSection({
 				Title = "⚠️ Warning",
 				Subtitle = "In-game warnings last 60 minutes each. 5/5 = Shadow Ban.",
@@ -7434,7 +7447,7 @@ local ok4, ok5 = xpcall(function(...)
 					if
 						gui
 						and (
-							gui.Name:find("AZ AOTR v2", 1, true)
+							gui.Name:find("Xoura Hub", 1, true)
 							or gui.Name:find("AZ_AOTR_v2", 1, true)
 							or gui.Name:find("Cascade", 1, true)
 						)
@@ -7900,7 +7913,7 @@ local ok4, ok5 = xpcall(function(...)
 		if type(val) == "function" then
 			local ok, err = pcall(val, ...)
 			if not ok then
-				Hub.dbg("[AZ AOTR v2] Farm." .. tostring(src7) .. ":", err)
+				Hub.dbg("[Xoura Hub] Farm." .. tostring(src7) .. ":", err)
 			end
 		end
 	end
@@ -9131,7 +9144,7 @@ local ok4, ok5 = xpcall(function(...)
 			return val
 		end
 		local function walkDescendants()
-			Hub.out("[AZ AOTR v2] Auto Click (Hold): M1 button not found. Visible buttons (send this list to the dev):")
+			Hub.out("[Xoura Hub] Auto Click (Hold): M1 button not found. Visible buttons (send this list to the dev):")
 			local tmp = 0
 			for v, k in ipairs(PlayerGui:GetDescendants()) do
 				local label = (k:IsA("TextLabel") or k:IsA("TextButton"))
@@ -9267,7 +9280,7 @@ local ok4, ok5 = xpcall(function(...)
 				cur[#cur + 1] = v .. "=" .. ((val and type(tmp) == "table") and #tmp or "?")
 			end
 			Hub.out(
-				"[AZ AOTR v2] Auto Click (Hold): touch did not reach M1 button, using signal fallback. "
+				"[Xoura Hub] Auto Click (Hold): touch did not reach M1 button, using signal fallback. "
 					.. obj:GetFullName()
 			)
 			Hub.out("  connections: " .. table.concat(cur, " "))
@@ -9492,7 +9505,7 @@ local ok4, ok5 = xpcall(function(...)
 			cur3 = val
 			cur4 = now
 			if #val > 0 then
-				Hub.dbg("[AZ AOTR v2] SafeFarm mobile: found " .. #val .. " grapple button(s)")
+				Hub.dbg("[Xoura Hub] SafeFarm mobile: found " .. #val .. " grapple button(s)")
 			end
 			return val
 		end
@@ -9526,7 +9539,7 @@ local ok4, ok5 = xpcall(function(...)
 					end
 				end
 			end
-			Hub.dbg("[AZ AOTR v2] SafeFarm: hooks HELD")
+			Hub.dbg("[Xoura Hub] SafeFarm: hooks HELD")
 			return true
 		end
 		function FarmModule.HookRelease()
@@ -9546,7 +9559,7 @@ local ok4, ok5 = xpcall(function(...)
 				end
 				cur5 = {}
 			end
-			Hub.dbg("[AZ AOTR v2] SafeFarm: hooks RELEASED")
+			Hub.dbg("[Xoura Hub] SafeFarm: hooks RELEASED")
 		end
 		task.spawn(function()
 			while isAlive() do
@@ -9766,10 +9779,10 @@ local ok4, ok5 = xpcall(function(...)
 			for item, row in ipairs(titans and titans:GetChildren() or {}) do
 				out[#out + 1] = row.Name
 			end
-			Hub.out("[AZ AOTR v2][Boss] Titans in folder (" .. #out .. "): " .. table.concat(out, ", "))
+			Hub.out("[Xoura Hub][Boss] Titans in folder (" .. #out .. "): " .. table.concat(out, ", "))
 			local boss = FarmModule.FindBoss()
 			if not boss then
-				Hub.out("[AZ AOTR v2][Boss] no boss model matched " .. table.concat(cur2, " "))
+				Hub.out("[Xoura Hub][Boss] no boss model matched " .. table.concat(cur2, " "))
 				return
 			end
 			local hum = boss:FindFirstChildOfClass("Humanoid")
@@ -9781,7 +9794,7 @@ local ok4, ok5 = xpcall(function(...)
 			end
 			local res, val = FarmModule.BossReadiness(boss)
 			Hub.out(
-				("[AZ AOTR v2][Boss] %s | state=%s (%s) | health=%s/%s | anchored=%s | nape=%s | tracks=%d"):format(
+				("[Xoura Hub][Boss] %s | state=%s (%s) | health=%s/%s | anchored=%s | nape=%s | tracks=%d"):format(
 					boss:GetFullName(),
 					tostring(res),
 					tostring(val),
@@ -9793,10 +9806,10 @@ local ok4, ok5 = xpcall(function(...)
 				)
 			)
 			if #tmp > 0 then
-				Hub.out("[AZ AOTR v2][Boss] playing animations: " .. table.concat(tmp, ", "))
+				Hub.out("[Xoura Hub][Boss] playing animations: " .. table.concat(tmp, ", "))
 			end
 			for i, v in pairs(boss:GetAttributes()) do
-				Hub.out(("[AZ AOTR v2][Boss] attribute %s = %s"):format(tostring(i), tostring(v)))
+				Hub.out(("[Xoura Hub][Boss] attribute %s = %s"):format(tostring(i), tostring(v)))
 			end
 		end
 		FarmModule.DefendErenActive = false
@@ -10498,7 +10511,7 @@ local ok4, ok5 = xpcall(function(...)
 				if os.clock() - t0 >= 5 then
 					t0 = os.clock()
 					Hub.out(
-						("[AZ AOTR v2][Thunder] shot refused | counter=%s marksFree=%s id=%s stuck=%d noFire=%.1fs"):format(
+						("[Xoura Hub][Thunder] shot refused | counter=%s marksFree=%s id=%s stuck=%d noFire=%.1fs"):format(
 							tostring(readAttr()),
 							tostring(score()),
 							tostring(out),
@@ -10525,7 +10538,7 @@ local ok4, ok5 = xpcall(function(...)
 			if val == 0 and os.clock() - t0 >= 5 then
 				t0 = os.clock()
 				Hub.out(
-					("[AZ AOTR v2][Thunder] spear spent but nothing exploded | pending=%d parts=%d reps=%d"):format(
+					("[Xoura Hub][Thunder] spear spent but nothing exploded | pending=%d parts=%d reps=%d"):format(
 						scan(),
 						#opts,
 						res
@@ -10607,7 +10620,7 @@ local ok4, ok5 = xpcall(function(...)
 				tbl.lastLog = os.clock()
 				Hub.out(
 					string.format(
-						"[AZ AOTR v2][SafeTime] holding the last titan, %ds left (alive=%d)",
+						"[Xoura Hub][SafeTime] holding the last titan, %ds left (alive=%d)",
 						math.ceil(res),
 						tbl.n
 					)
@@ -11292,7 +11305,7 @@ local ok4, ok5 = xpcall(function(...)
 								end
 							end
 							Hub.out(
-								("[AZ AOTR v2][Blades] titans=%d alive=%d withNape=%d picked=%d afterSafe=%d"):format(
+								("[Xoura Hub][Blades] titans=%d alive=%d withNape=%d picked=%d afterSafe=%d"):format(
 									val,
 									tmp,
 									cur,
@@ -11511,7 +11524,7 @@ local ok4, ok5 = xpcall(function(...)
 					if os.clock() - val >= 60 then
 						val = os.clock()
 						Hub.out(
-							"[AZ AOTR v2][Blades] no Blade parts on the character - auto refill stays off until it can read them"
+							"[Xoura Hub][Blades] no Blade parts on the character - auto refill stays off until it can read them"
 						)
 					end
 				end
@@ -11585,7 +11598,7 @@ local ok4, ok5 = xpcall(function(...)
 							end
 							FarmModule.ReloadRejects = tmp
 							Hub.out(
-								"[AZ AOTR v2][Reload] fire | result="
+								"[Xoura Hub][Reload] fire | result="
 									.. tostring(FarmModule.LastReload)
 									.. " | Segments="
 									.. tostring(LocalPlayer:GetAttribute("SH_Segments"))
@@ -11628,7 +11641,7 @@ local ok4, ok5 = xpcall(function(...)
 				if tbl.fails >= tbl.MAX_FAILS then
 					tbl.fails = 0
 					tbl.blockedUntil = os.clock() + 120
-					print("[AZ AOTR v2][Refill] long range refused by the server, using the station for 2 minutes")
+					print("[Xoura Hub][Refill] long range refused by the server, using the station for 2 minutes")
 				end
 			end
 		end
@@ -11637,7 +11650,7 @@ local ok4, ok5 = xpcall(function(...)
 		local obj2 = 6
 		local dst = -999
 		local function wrap(...)
-			print("[AZ AOTR v2][Refill]", ...)
+			print("[Xoura Hub][Refill]", ...)
 		end
 		local panel = "Idle"
 		FarmModule.RefillStatus = function()
@@ -12590,7 +12603,7 @@ local ok4, ok5 = xpcall(function(...)
 						tmp = os.clock()
 						print(
 							string.format(
-								"[AZ AOTR v2][RefillCheck] empty=%s spare=%s need=%s refills=%s actorFresh=%s seg=%s rel=%s canUse=%s status=%s",
+								"[Xoura Hub][RefillCheck] empty=%s spare=%s need=%s refills=%s actorFresh=%s seg=%s rel=%s canUse=%s status=%s",
 								tostring(val),
 								tostring(res),
 								tostring(isAutoRefillsBlade()),
@@ -13013,7 +13026,7 @@ local ok4, ok5 = xpcall(function(...)
 			data = false
 			cb("Streak reset (" .. item .. ")")
 			if FarmModule.Debug then
-				Hub.dbg("[AZ AOTR v2] Fail Safe: streak reset -", item)
+				Hub.dbg("[Xoura Hub] Fail Safe: streak reset -", item)
 			end
 		end
 		local function walkDescendants()
@@ -13026,7 +13039,7 @@ local ok4, ok5 = xpcall(function(...)
 					end
 				end
 			end
-			Hub.out("[AZ AOTR v2][FailSafe] visible titles after death: " .. table.concat(val, " | "))
+			Hub.out("[Xoura Hub][FailSafe] visible titles after death: " .. table.concat(val, " | "))
 		end
 		function FarmModule.OnFailSafeAt()
 			FarmModule.RefreshStreak()
@@ -13083,7 +13096,7 @@ local ok4, ok5 = xpcall(function(...)
 							scheduleRefresh()
 							FarmModule.RefreshStreak()
 							if FarmModule.Debug then
-								Hub.dbg("[AZ AOTR v2] Fail Safe: win counted, streak", Settings.Streak)
+								Hub.dbg("[Xoura Hub] Fail Safe: win counted, streak", Settings.Streak)
 							end
 						end
 						cb(("Win streak %d / %d"):format(Settings.Streak or 0, Settings.FailSafeAt))
@@ -13576,7 +13589,7 @@ local ok4, ok5 = xpcall(function(...)
 				setQuestStatus("All towers done - escort started", "green")
 			end)
 			if not ok then
-				Hub.dbg("[AZ AOTR v2][Quest R1]", err)
+				Hub.dbg("[Xoura Hub][Quest R1]", err)
 			end
 			scan()
 			local val = false
@@ -13885,7 +13898,7 @@ local ok4, ok5 = xpcall(function(...)
 				end
 			end
 			local joined = table.concat(val, "\n")
-			Hub.out("[AZ AOTR v2][R2 dump]\n" .. joined)
+			Hub.out("[Xoura Hub][R2 dump]\n" .. joined)
 			pcall(function()
 				if setclipboard then
 					setclipboard(joined)
@@ -13969,7 +13982,7 @@ local ok4, ok5 = xpcall(function(...)
 				setQuestStatus("All crates delivered", "green")
 			end)
 			if not ok then
-				Hub.dbg("[AZ AOTR v2][Quest R2]", err)
+				Hub.dbg("[Xoura Hub][Quest R2]", err)
 			end
 			local val = false
 			for k, item in pairs(cur) do
@@ -15075,7 +15088,7 @@ local ok4, ok5 = xpcall(function(...)
 							end
 						end)
 						if not ok then
-							Hub.out("[AZ AOTR v2] auto close daily rewards: " .. tostring(err))
+							Hub.out("[Xoura Hub] auto close daily rewards: " .. tostring(err))
 						end
 					end
 				end
@@ -16374,7 +16387,7 @@ local ok4, ok5 = xpcall(function(...)
 					end
 					val[#val + 1] = v.ClassName .. ":" .. v.Name .. (v:IsA("GuiButton") and "[btn]" or "")
 				end
-				Hub.out("[AZ AOTR v2] boost card " .. model:GetFullName() .. " -> " .. table.concat(val, ", "))
+				Hub.out("[Xoura Hub] boost card " .. model:GetFullName() .. " -> " .. table.concat(val, ", "))
 			end
 			local node = { Luck = "luckboost", Gold = "goldboost", EXP = "expboost" }
 			local function loop()
@@ -16517,7 +16530,7 @@ local ok4, ok5 = xpcall(function(...)
 				local data = tbl[item] or (tostring(item) .. " Boost")
 				local prev, out = callback(inst, "S_Equipment", "Talents")
 				if not prev then
-					Hub.out("[AZ AOTR v2] Prestige Talents call failed: " .. tostring(out))
+					Hub.out("[Xoura Hub] Prestige Talents call failed: " .. tostring(out))
 				end
 				task.wait(0.5)
 				local cur, prev = update(out)
@@ -16529,7 +16542,7 @@ local ok4, ok5 = xpcall(function(...)
 				save("Picking card " .. cur.Name .. " ...")
 				local res, val = callback(inst, "S_Equipment", "Prestige", { Talents = tmp, Boosts = data })
 				if not res then
-					Hub.out("[AZ AOTR v2] Prestige card call failed: " .. tostring(val))
+					Hub.out("[Xoura Hub] Prestige card call failed: " .. tostring(val))
 					return "the card remote"
 				end
 				local now = os.clock()
@@ -18221,7 +18234,7 @@ local ok4, ok5 = xpcall(function(...)
 					if val == nil then
 						local res = queue(prev)
 						Hub.LastRoomDump = res
-						Hub.out("[AZ AOTR v2] room grade unreadable:\n" .. res)
+						Hub.out("[Xoura Hub] room grade unreadable:\n" .. res)
 						pcall(function()
 							if type(writefile) == "function" then
 								if
@@ -18410,7 +18423,7 @@ local ok4, ok5 = xpcall(function(...)
 							local ok, err = pcall(cur11, tmp)
 							if not ok then
 								autoCreateBusy = false
-								Hub.out("[AZ AOTR v2] CreateRoomOnce error: " .. tostring(err))
+								Hub.out("[Xoura Hub] CreateRoomOnce error: " .. tostring(err))
 								createRoom("Create error: " .. tostring(err), true)
 								err = false
 							end
@@ -20887,7 +20900,7 @@ local ok4, ok5 = xpcall(function(...)
 					GuiService2.SelectedObject = nil
 				end)
 			end
-			Hub.dbg("[AZ AOTR v2] Auto Ready pressed, method", val)
+			Hub.dbg("[Xoura Hub] Auto Ready pressed, method", val)
 		end
 		local function loop(opts, name)
 			local cfg, list = nil, 0
@@ -21012,7 +21025,7 @@ local ok4, ok5 = xpcall(function(...)
 						val = nil
 					elseif res >= (Settings.LeaveAtWave or 10) and (not val or os.clock() - val > 15) then
 						val = os.clock()
-						Hub.dbg("[AZ AOTR v2] Leave At Wave: waves cleared", res)
+						Hub.dbg("[Xoura Hub] Leave At Wave: waves cleared", res)
 						isPOST()
 					end
 				end
@@ -21222,7 +21235,7 @@ local ok4, ok5 = xpcall(function(...)
 								local val = iD .. v
 								if os.clock() - (out[val] or 0) > 8 then
 									out[val] = os.clock()
-									Hub.dbg("[AZ AOTR v2] Wave Shop buy:", v, tostring(k.Name), guiObject)
+									Hub.dbg("[Xoura Hub] Wave Shop buy:", v, tostring(k.Name), guiObject)
 									retry("Waves", "Item", "Buy", v, iD, 1)
 									apply(0.3)
 								end
@@ -21353,7 +21366,7 @@ local ok4, ok5 = xpcall(function(...)
 					if Settings.WaveUpgradeBlades and isWaves() then
 						local ok, err = pcall(update)
 						if not ok then
-							Hub.dbg("[AZ AOTR v2] blades all:", err)
+							Hub.dbg("[Xoura Hub] blades all:", err)
 						end
 					end
 				end
@@ -21369,7 +21382,7 @@ local ok4, ok5 = xpcall(function(...)
 							end
 							local ok, err = pcall(v)
 							if not ok then
-								Hub.dbg("[AZ AOTR v2] wave extras:", err)
+								Hub.dbg("[Xoura Hub] wave extras:", err)
 							end
 						end
 					end
@@ -21716,7 +21729,7 @@ local ok4, ok5 = xpcall(function(...)
 					if Settings[key] and (not item or InLobby) and not retry() then
 						local ok, err = pcall(obj)
 						if not ok then
-							Hub.dbg("[AZ AOTR v2] market " .. key .. ": " .. tostring(err))
+							Hub.dbg("[Xoura Hub] market " .. key .. ": " .. tostring(err))
 						end
 					end
 				end
@@ -21873,7 +21886,7 @@ local ok4, ok5 = xpcall(function(...)
 				for i in pairs(ok and res or {}) do
 					val[#val + 1] = i
 				end
-				Hub.out("[AZ AOTR v2][Webhook] player attributes: " .. table.concat(val, ", "):sub(1, 600))
+				Hub.out("[Xoura Hub][Webhook] player attributes: " .. table.concat(val, ", "):sub(1, 600))
 			end
 			return nil
 		end
@@ -22149,7 +22162,7 @@ local ok4, ok5 = xpcall(function(...)
 					end
 				end
 			end
-			Hub.out(("[AZ AOTR v2][Webhook] game modules read: %d id->name, %d icon->name"):format(cur, prev))
+			Hub.out(("[Xoura Hub][Webhook] game modules read: %d id->name, %d icon->name"):format(cur, prev))
 		end
 		local function walkDescendants3()
 			local tmp, cur = 0, 0
@@ -22279,7 +22292,7 @@ local ok4, ok5 = xpcall(function(...)
 					prev = prev + 1
 				end
 				Hub.out(
-					("[AZ AOTR v2][Webhook] reward id %s unresolved (icon %s) :: %s")
+					("[Xoura Hub][Webhook] reward id %s unresolved (icon %s) :: %s")
 						:format(found, tostring(tmp), table.concat(out, " < "))
 						:sub(1, 900)
 				)
@@ -22719,7 +22732,7 @@ local ok4, ok5 = xpcall(function(...)
 				tmp = tmp + 1
 			end
 			Hub.out(
-				("[AZ AOTR v2][Webhook] tile %s id=%s %.0fx%.0f :: %s"):format(
+				("[Xoura Hub][Webhook] tile %s id=%s %.0fx%.0f :: %s"):format(
 					tostring(name2.Name),
 					tostring(name2.Image):match("%d+$") or "-",
 					name2.AbsoluteSize.X,
@@ -23121,7 +23134,7 @@ local ok4, ok5 = xpcall(function(...)
 						if #tmp4 > 30 then
 							table.remove(tmp4, 1)
 						end
-						Hub.out("[AZ AOTR v2][Webhook] POST " .. data .. " packet looks like a reward")
+						Hub.out("[Xoura Hub][Webhook] POST " .. data .. " packet looks like a reward")
 					end
 					break
 				end
@@ -23148,7 +23161,7 @@ local ok4, ok5 = xpcall(function(...)
 			pOST.OnClientEvent:Connect(function(...)
 				pcall(parse, ...)
 			end)
-			Hub.out("[AZ AOTR v2][Webhook] listening on ReplicatedStorage.Assets.Remotes.POST")
+			Hub.out("[Xoura Hub][Webhook] listening on ReplicatedStorage.Assets.Remotes.POST")
 		end
 		pcall(getPOST)
 		local acc, val2, val3, val4, val5 = {}, 0, 0, {}, {}
@@ -23222,7 +23235,7 @@ local ok4, ok5 = xpcall(function(...)
 			inst3.OnClientInvoke = isFullName
 			val5[inst3] = isFullName
 			val3 = val3 + 1
-			Hub.out("[AZ AOTR v2][Webhook] wrapped OnClientInvoke of " .. inst3:GetFullName())
+			Hub.out("[Xoura Hub][Webhook] wrapped OnClientInvoke of " .. inst3:GetFullName())
 			return true
 		end
 		local function getRemotes()
@@ -23583,7 +23596,7 @@ local ok4, ok5 = xpcall(function(...)
 							val[#val + 1] = "icon:" .. inst.Name
 						end
 						Hub.out(
-							"[AZ AOTR v2][Webhook] unnamed reward '" .. v3.text .. "': " .. table.concat(val, " < ")
+							"[Xoura Hub][Webhook] unnamed reward '" .. v3.text .. "': " .. table.concat(val, " < ")
 						)
 						tmp = ("Reward %d"):format(#state + 1)
 					end
@@ -23682,7 +23695,7 @@ local ok4, ok5 = xpcall(function(...)
 					tile = crBImg,
 				}
 				Hub.out(
-					("[AZ AOTR v2][Webhook] perk tile: %s [%s] hue=%.0f sat=%.2f val=%.2f"):format(
+					("[Xoura Hub][Webhook] perk tile: %s [%s] hue=%.0f sat=%.2f val=%.2f"):format(
 						res,
 						cur,
 						(prev or 0) * 360,
@@ -23813,7 +23826,7 @@ local ok4, ok5 = xpcall(function(...)
 			for i8, i9 in ipairs(state) do
 				kind[#kind + 1] = ("%s:%s%s"):format(i9.kind, i9.name, i9.rarity and ("/" .. i9.rarity) or "")
 			end
-			Hub.out("[AZ AOTR v2][Webhook] tiles: " .. table.concat(kind, ", "))
+			Hub.out("[Xoura Hub][Webhook] tiles: " .. table.concat(kind, ", "))
 			local function service()
 				local mode = { "", "=== hover probe ===" }
 				local buf, flag = pcall(function()
@@ -23897,7 +23910,7 @@ local ok4, ok5 = xpcall(function(...)
 					return
 				end
 				local probeReport = {
-					("AZ AOTR v2 reward probe | build %s | place %d | %s"):format(
+					("Xoura Hub reward probe | build %s | place %d | %s"):format(
 						Hub.BUILD,
 						game.PlaceId,
 						os.date("%Y-%m-%d %H:%M:%S")
@@ -24341,7 +24354,7 @@ local ok4, ok5 = xpcall(function(...)
 				(res and res ~= "") and ("  ·  " .. collect("level") .. " " .. res) or ""
 			)
 			return {
-				username = "AZ AOTR v2",
+				username = "Xoura Hub",
 				embeds = {
 					{
 						title = key3 and collect("test") or ("%s #%d"):format(collect("report"), WebhookState.Matches),
@@ -24353,7 +24366,7 @@ local ok4, ok5 = xpcall(function(...)
 								LocalPlayer.UserId
 							),
 						},
-						footer = { text = "AZ AOTR v2 · AOTR" },
+						footer = { text = "Xoura Hub · AOTR" },
 						timestamp = DateTime.now():ToIsoDate(),
 					},
 				},
@@ -24546,13 +24559,13 @@ local ok4, ok5 = xpcall(function(...)
 						end
 					end
 				end
-				Hub.out("[AZ AOTR v2][Webhook] account fields: " .. table.concat(val, ", "):sub(1, 700))
+				Hub.out("[Xoura Hub][Webhook] account fields: " .. table.concat(val, ", "):sub(1, 700))
 				if #tmp > 0 then
-					Hub.out("[AZ AOTR v2][Webhook] account fields NOT found: " .. table.concat(tmp, ", "))
+					Hub.out("[Xoura Hub][Webhook] account fields NOT found: " .. table.concat(tmp, ", "))
 				end
 			end
 			local tbl = {
-				username = "AZ AOTR v2",
+				username = "Xoura Hub",
 				embeds = {
 					{
 						title = b and ("[TEST] " .. readAttr()) or readAttr(),
@@ -24563,7 +24576,7 @@ local ok4, ok5 = xpcall(function(...)
 								LocalPlayer.UserId
 							),
 						},
-						footer = { text = "- AZ AOTR v2 · AOTR" .. (
+						footer = { text = "- Xoura Hub · AOTR" .. (
 								WebhookState.Matches > 0 and (" · #" .. WebhookState.Matches) or ""
 							) },
 						timestamp = DateTime.now():ToIsoDate(),
@@ -24585,7 +24598,7 @@ local ok4, ok5 = xpcall(function(...)
 			if ok and err then
 				return err
 			end
-			Hub.out("[AZ AOTR v2][Webhook] new layout failed, using old one: " .. tostring(err))
+			Hub.out("[Xoura Hub][Webhook] new layout failed, using old one: " .. tostring(err))
 			return resolve(opts, name, fn, k)
 		end
 		local function update(src)
@@ -24998,7 +25011,7 @@ local ok4, ok5 = xpcall(function(...)
 				end
 				local val = (getgenv and tonumber(getgenv().AZ_AOTR_v2ExecDelay)) or 0
 				local text = string.format(
-					'            local LOCK = %q\n            local SETTINGS = %q\n            local URL = %q\n            local KEY = %q\n            local FILE = %q\n            local CACHE = %q\n            local DELAY = tonumber(%q) or 0\n            local print = function() end\n            local function log(text)\n                print("[AZ AOTR v2][Auto Execute] " .. text)\n                task.spawn(function()\n                    for i = 1, 10 do\n                        local ok = pcall(function()\n                            game:GetService("StarterGui"):SetCore("SendNotification", { Title = "AZ AOTR v2", Text = "Auto Execute: " .. text, Duration = 6 })\n                        end)\n                        if ok then break end\n                        task.wait(0.5)\n                    end\n                end)\n            end\n            local GENV = (getgenv and getgenv()) or _G\n\n            -- 1) Settings check (file read only, no need to wait for the game)\n            local run = true\n            pcall(function()\n                if type(isfile) == "function" and isfile(SETTINGS) then\n                    local data = game:GetService("HttpService"):JSONDecode(readfile(SETTINGS))\n                    if type(data) == "table" and type(data.Hub) == "table" and data.Hub.AutoExecute == false then run = false end\n                end\n            end)\n            if not run then print("[AZ AOTR v2][Auto Execute] skipped (Auto Execute is off)") return end\n\n            -- 2) Get + compile the script while the game is still loading\n            local compile = loadstring or load\n            local fn, lastErr, source = nil, nil, "none"\n            local function try(src, name)\n                if type(src) == "string" and src ~= "" then\n                    local f, e = compile(src)\n                    if type(f) == "function" then fn, source = f, name return true end\n                    lastErr = tostring(e or src:sub(1, 200))\n                end\n                return false\n            end\n            local function fromFile(path, name)\n                if path ~= "" and type(isfile) == "function" and isfile(path) then\n                    local okf, srcf = pcall(readfile, path)\n                    if okf then return try(srcf, name) end\n                end\n                return false\n            end\n            if not fromFile(FILE, "local file") then fromFile(CACHE, "cache") end\n            if not fn then\n                for i = 1, 4 do\n                    local ok, res = pcall(function() return game:HttpGet(URL .. (URL:find("?", 1, true) and "&" or "?") .. "t=" .. tostring(os.time())) end)\n                    if ok then\n                        if try(res, "download") then break end\n                    else\n                        lastErr = tostring(res)\n                    end\n                    print("[AZ AOTR v2][Auto Execute] download attempt " .. i .. " failed: " .. tostring(lastErr))\n                    task.wait(0.5)\n                end\n            end\n            if not fn then log("could not load the script: " .. tostring(lastErr)) return end\n\n            -- 3) Wait only for what is really needed\n            if not game:IsLoaded() then game.Loaded:Wait() end\n            local Players = game:GetService("Players")\n            while not Players.LocalPlayer do task.wait() end\n            if DELAY > 0 then task.wait(DELAY) end\n\n            local jobKey = tostring(game.JobId)\n            if jobKey == "" then jobKey = "place" .. tostring(game.PlaceId) end\n            if GENV.__AZ_AOTR_v2AutoExec == jobKey then print("[AZ AOTR v2][Auto Execute] duplicate queue ignored") return end\n            GENV.__AZ_AOTR_v2AutoExec = jobKey\n\n            local jobId = tostring(game.JobId)\n            pcall(function()\n                if jobId ~= "" and type(isfile) == "function" and isfile(LOCK) then\n                    local id, t = tostring(readfile(LOCK)):match("^(.-)|(%%d+)$")\n                    if id == jobId and t and os.time() - tonumber(t) < 20 then run = false end\n                end\n            end)\n            if not run then print("[AZ AOTR v2][Auto Execute] skipped (already started in this server)") return end\n            pcall(function()\n                if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("AZ_AOTR_v2") then makefolder("AZ_AOTR_v2") end\n                writefile(LOCK, jobId .. "|" .. tostring(os.time()))\n            end)\n            if KEY ~= "" then\n                pcall(function() if getgenv then getgenv().script_key = KEY end end)\n                pcall(function() _G.script_key = KEY end)\n                pcall(function() shared.script_key = KEY end)\n                script_key = KEY\n            end\n\n            -- 4) Go\n            local ok, rerr = pcall(fn)\n            log(ok and ("script started (" .. source .. ")") or ("script error: " .. tostring(rerr)))\n        ',
+					'            local LOCK = %q\n            local SETTINGS = %q\n            local URL = %q\n            local KEY = %q\n            local FILE = %q\n            local CACHE = %q\n            local DELAY = tonumber(%q) or 0\n            local print = function() end\n            local function log(text)\n                print("[Xoura Hub][Auto Execute] " .. text)\n                task.spawn(function()\n                    for i = 1, 10 do\n                        local ok = pcall(function()\n                            game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Xoura Hub", Text = "Auto Execute: " .. text, Duration = 6 })\n                        end)\n                        if ok then break end\n                        task.wait(0.5)\n                    end\n                end)\n            end\n            local GENV = (getgenv and getgenv()) or _G\n\n            -- 1) Settings check (file read only, no need to wait for the game)\n            local run = true\n            pcall(function()\n                if type(isfile) == "function" and isfile(SETTINGS) then\n                    local data = game:GetService("HttpService"):JSONDecode(readfile(SETTINGS))\n                    if type(data) == "table" and type(data.Hub) == "table" and data.Hub.AutoExecute == false then run = false end\n                end\n            end)\n            if not run then print("[Xoura Hub][Auto Execute] skipped (Auto Execute is off)") return end\n\n            -- 2) Get + compile the script while the game is still loading\n            local compile = loadstring or load\n            local fn, lastErr, source = nil, nil, "none"\n            local function try(src, name)\n                if type(src) == "string" and src ~= "" then\n                    local f, e = compile(src)\n                    if type(f) == "function" then fn, source = f, name return true end\n                    lastErr = tostring(e or src:sub(1, 200))\n                end\n                return false\n            end\n            local function fromFile(path, name)\n                if path ~= "" and type(isfile) == "function" and isfile(path) then\n                    local okf, srcf = pcall(readfile, path)\n                    if okf then return try(srcf, name) end\n                end\n                return false\n            end\n            if not fromFile(FILE, "local file") then fromFile(CACHE, "cache") end\n            if not fn then\n                for i = 1, 4 do\n                    local ok, res = pcall(function() return game:HttpGet(URL .. (URL:find("?", 1, true) and "&" or "?") .. "t=" .. tostring(os.time())) end)\n                    if ok then\n                        if try(res, "download") then break end\n                    else\n                        lastErr = tostring(res)\n                    end\n                    print("[Xoura Hub][Auto Execute] download attempt " .. i .. " failed: " .. tostring(lastErr))\n                    task.wait(0.5)\n                end\n            end\n            if not fn then log("could not load the script: " .. tostring(lastErr)) return end\n\n            -- 3) Wait only for what is really needed\n            if not game:IsLoaded() then game.Loaded:Wait() end\n            local Players = game:GetService("Players")\n            while not Players.LocalPlayer do task.wait() end\n            if DELAY > 0 then task.wait(DELAY) end\n\n            local jobKey = tostring(game.JobId)\n            if jobKey == "" then jobKey = "place" .. tostring(game.PlaceId) end\n            if GENV.__AZ_AOTR_v2AutoExec == jobKey then print("[Xoura Hub][Auto Execute] duplicate queue ignored") return end\n            GENV.__AZ_AOTR_v2AutoExec = jobKey\n\n            local jobId = tostring(game.JobId)\n            pcall(function()\n                if jobId ~= "" and type(isfile) == "function" and isfile(LOCK) then\n                    local id, t = tostring(readfile(LOCK)):match("^(.-)|(%%d+)$")\n                    if id == jobId and t and os.time() - tonumber(t) < 20 then run = false end\n                end\n            end)\n            if not run then print("[Xoura Hub][Auto Execute] skipped (already started in this server)") return end\n            pcall(function()\n                if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("AZ_AOTR_v2") then makefolder("AZ_AOTR_v2") end\n                writefile(LOCK, jobId .. "|" .. tostring(os.time()))\n            end)\n            if KEY ~= "" then\n                pcall(function() if getgenv then getgenv().script_key = KEY end end)\n                pcall(function() _G.script_key = KEY end)\n                pcall(function() shared.script_key = KEY end)\n                script_key = KEY\n            end\n\n            -- 4) Go\n            local ok, rerr = pcall(fn)\n            log(ok and ("script started (" .. source .. ")") or ("script error: " .. tostring(rerr)))\n        ',
 					acc,
 					uiKey.Path("AOTR"),
 					val4,
@@ -25053,7 +25066,7 @@ local ok4, ok5 = xpcall(function(...)
 				pcall(function()
 					game:GetService("StarterGui"):SetCore(
 						"SendNotification",
-						{ Title = "AZ AOTR v2", Text = "Updating to " .. out .. "...", Duration = 5 }
+						{ Title = "Xoura Hub", Text = "Updating to " .. out .. "...", Duration = 5 }
 					)
 				end)
 				if dst and type(writefile) == "function" then
@@ -27384,7 +27397,7 @@ local ok4, ok5 = xpcall(function(...)
 					["Market open: prints every card to the F9 console."] = "เปิดตลาดไว้: พิมพ์ทุกการ์ดลงคอนโซล F9",
 					["Upgrades open: prints visible text/buttons to F9."] = "เปิดหน้าอัปเกรด: พิมพ์ข้อความ/ปุ่มลง F9",
 					["Your roll history."] = "ประวัติการสุ่มของคุณ",
-					["AZ AOTR v2 - Auto Spin"] = "AZ AOTR v2 - สปินอัตโนมัติ",
+					["Xoura Hub - Auto Spin"] = "Xoura Hub - สปินอัตโนมัติ",
 				},
 				ES = {
 					["Menu"] = "Menú",
@@ -27598,7 +27611,7 @@ local ok4, ok5 = xpcall(function(...)
 					["Reload the saved configs from file."] = "Recarga las configs guardadas desde el archivo.",
 					["Loads the selected config on every start."] = "Carga la config seleccionada automáticamente cada vez que inicia el script.",
 					["Stop loading a config automatically."] = "Deja de cargar una config automáticamente.",
-					["Resets all switches and the window look. Saved configs stay."] = 'Devuelve todos los interruptores, deslizadores y el aspecto de la ventana a sus valores por defecto (igual que "AZ AOTR v2 | Default"). Las configs guardadas NO se borran.',
+					["Resets all switches and the window look. Saved configs stay."] = 'Devuelve todos los interruptores, deslizadores y el aspecto de la ventana a sus valores por defecto (igual que "Xoura Hub | Default"). Las configs guardadas NO se borran.',
 					["Apply"] = "Aplicar",
 					["Apply Image"] = "Aplicar Imagen",
 					["Boost Now"] = "Activar Bonus Ahora",
@@ -27901,7 +27914,7 @@ local ok4, ok5 = xpcall(function(...)
 					["Market open: prints every card to the F9 console."] = "Con el Mercado abierto: imprime cada carta (nombre, estrellas, precio, stock) en la consola F9.",
 					["Upgrades open: prints visible text/buttons to F9."] = "Con la ventana de Mejoras abierta: imprime todo texto/botón visible en la consola F9.",
 					["Your roll history."] = "Tu historial de sorteos.",
-					["AZ AOTR v2 - Auto Spin"] = "AZ AOTR v2 - Auto Giro",
+					["Xoura Hub - Auto Spin"] = "Xoura Hub - Auto Giro",
 				},
 				VI = {
 					["Menu"] = "Menu",
@@ -28116,7 +28129,7 @@ local ok4, ok5 = xpcall(function(...)
 					["Reload the saved configs from file."] = "Tải lại các cấu hình đã lưu từ tệp.",
 					["Loads the selected config on every start."] = "Tự động tải cấu hình đã chọn mỗi khi script khởi động.",
 					["Stop loading a config automatically."] = "Ngừng tự động tải cấu hình.",
-					["Resets all switches and the window look. Saved configs stay."] = 'Đặt lại mọi công tắc, thanh trượt và giao diện cửa sổ về giá trị mặc định (giống "AZ AOTR v2 | Default"). Các cấu hình đã lưu KHÔNG bị xóa.',
+					["Resets all switches and the window look. Saved configs stay."] = 'Đặt lại mọi công tắc, thanh trượt và giao diện cửa sổ về giá trị mặc định (giống "Xoura Hub | Default"). Các cấu hình đã lưu KHÔNG bị xóa.',
 					["Apply"] = "Áp dụng",
 					["Apply Image"] = "Áp dụng hình ảnh",
 					["Boost Now"] = "Boost ngay",
@@ -28419,7 +28432,7 @@ local ok4, ok5 = xpcall(function(...)
 					["Market open: prints every card to the F9 console."] = "Khi Chợ đang mở: in mọi thẻ (tên, sao, giá, tồn kho) ra console F9.",
 					["Upgrades open: prints visible text/buttons to F9."] = "Khi cửa sổ Nâng cấp đang mở: in mọi văn bản/nút nhìn thấy ra console F9.",
 					["Your roll history."] = "Lịch sử roll của bạn.",
-					["AZ AOTR v2 - Auto Spin"] = "AZ AOTR v2 - Tự động Spin",
+					["Xoura Hub - Auto Spin"] = "Xoura Hub - Tự động Spin",
 				},
 			}
 			local kind = {
@@ -28472,7 +28485,7 @@ local ok4, ok5 = xpcall(function(...)
 			local mode = {
 				TH = {
 					["Interface Language"] = "ภาษาของเมนู",
-					["Choose the language used by the AZ AOTR v2 menu."] = "เลือกภาษาที่ใช้ในเมนู AZ AOTR v2",
+					["Choose the language used by the Xoura Hub menu."] = "เลือกภาษาที่ใช้ในเมนู Xoura Hub",
 					["Language"] = "ภาษา",
 					["Switch the menu text between English, Thai, Spanish and Vietnamese. Game names and numbers stay as they are."] = "สลับข้อความในเมนูระหว่างอังกฤษ ไทย สเปน และเวียดนาม ชื่อในเกมและตัวเลขจะไม่เปลี่ยน",
 					["Current Language"] = "ภาษาปัจจุบัน",
@@ -28480,7 +28493,7 @@ local ok4, ok5 = xpcall(function(...)
 				},
 				ES = {
 					["Interface Language"] = "Idioma de la interfaz",
-					["Choose the language used by the AZ AOTR v2 menu."] = "Elige el idioma que usa el menú de AZ AOTR v2.",
+					["Choose the language used by the Xoura Hub menu."] = "Elige el idioma que usa el menú de Xoura Hub.",
 					["Language"] = "Idioma",
 					["Switch the menu text between English, Thai, Spanish and Vietnamese. Game names and numbers stay as they are."] = "Cambia el texto del menú entre inglés, tailandés, español y vietnamita. Los nombres del juego y los números no cambian.",
 					["Current Language"] = "Idioma actual",
@@ -28488,7 +28501,7 @@ local ok4, ok5 = xpcall(function(...)
 				},
 				VI = {
 					["Interface Language"] = "Ngôn ngữ giao diện",
-					["Choose the language used by the AZ AOTR v2 menu."] = "Chọn ngôn ngữ dùng cho menu AZ AOTR v2.",
+					["Choose the language used by the Xoura Hub menu."] = "Chọn ngôn ngữ dùng cho menu Xoura Hub.",
 					["Language"] = "Ngôn ngữ",
 					["Switch the menu text between English, Thai, Spanish and Vietnamese. Game names and numbers stay as they are."] = "Chuyển văn bản menu giữa tiếng Anh, tiếng Thái, tiếng Tây Ban Nha và tiếng Việt. Tên trong game và các con số giữ nguyên.",
 					["Current Language"] = "Ngôn ngữ hiện tại",
@@ -29825,7 +29838,7 @@ local ok4, ok5 = xpcall(function(...)
 						for i, v in ipairs(k:GetChildren()) do
 							if
 								v:IsA("ScreenGui")
-								and (v.Name:find("AZ AOTR v2", 1, true) or v.Name:find("Cascade", 1, true))
+								and (v.Name:find("Xoura Hub", 1, true) or v.Name:find("Cascade", 1, true))
 								and v.Name ~= "AZ_AOTR_v2Toggle"
 							then
 								tmp = v
@@ -29842,7 +29855,7 @@ local ok4, ok5 = xpcall(function(...)
 			local function isUnwatch(obj)
 				local res = service(obj)
 				if not res then
-					Hub.out("[AZ AOTR v2] Language: could not find the menu GUI, translation disabled")
+					Hub.out("[Xoura Hub] Language: could not find the menu GUI, translation disabled")
 					return
 				end
 				if res == data then
@@ -29881,7 +29894,7 @@ local ok4, ok5 = xpcall(function(...)
 			local prev = out:Form()
 			local cur = prev:Row()
 			cur:Left()
-				:TitleStack({ Title = "Interface Language", Subtitle = "Choose the language used by the AZ AOTR v2 menu." })
+				:TitleStack({ Title = "Interface Language", Subtitle = "Choose the language used by the Xoura Hub menu." })
 			local tmp = cur:Right():PullDownButton({
 				Label = btn[update()],
 				Options = btn,
@@ -30405,7 +30418,7 @@ local ok4, ok5 = xpcall(function(...)
 					target = (tostring(target):gsub("%s", ""))
 					local tmp = target:find(kind, 1, true)
 					if not tmp then
-						return nil, "Not a AZ AOTR v2 share code"
+						return nil, "Not a Xoura Hub share code"
 					end
 					target = target:sub(tmp + #kind)
 					if #target > buf then
@@ -31600,7 +31613,7 @@ end, function(key)
 	return tostring(key) .. "\n" .. debug.traceback()
 end, ...)
 if not ok4 then
-	warn("[AZ AOTR v2] script crashed: " .. tostring(ok5))
+	warn("[Xoura Hub] script crashed: " .. tostring(ok5))
 	pcall(function()
 		if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("AZ_AOTR_v2") then
 			makefolder("AZ_AOTR_v2")
@@ -31611,14 +31624,14 @@ if not ok4 then
 	end)
 	pcall(function()
 		if type(setclipboard) == "function" then
-			setclipboard("[AZ AOTR v2 AE25 crash]\n" .. tostring(ok5))
+			setclipboard("[Xoura Hub AE25 crash]\n" .. tostring(ok5))
 		end
 	end)
 	pcall(function()
 		game:GetService("StarterGui"):SetCore(
 			"SendNotification",
 			{
-				Title = "AZ AOTR v2 - script crashed",
+				Title = "Xoura Hub - script crashed",
 				Text = tostring(ok5):sub(1, 180) .. "  (copied to clipboard)",
 				Duration = 30,
 			}

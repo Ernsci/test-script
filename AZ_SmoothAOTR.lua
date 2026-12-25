@@ -7950,6 +7950,42 @@ local ok4, ok5 = xpcall(function(...)
 		if Settings.AutoLeave and Settings.AutoLeaveWhenRetryComplete then
 			Settings.AutoLeave = false
 		end
+		do
+			local noclipBackup = {}
+			local function restoreNoClip()
+				for part, can in pairs(noclipBackup) do
+					if part and part.Parent then
+						pcall(function() part.CanCollide = can end)
+					end
+				end
+				table.clear(noclipBackup)
+			end
+			local function applyNoClip()
+				local char = LocalPlayer.Character
+				if not char then return end
+				for _, part in ipairs(char:GetDescendants()) do
+					if part:IsA("BasePart") then
+						if noclipBackup[part] == nil then
+							noclipBackup[part] = part.CanCollide == true
+						end
+						part.CanCollide = false
+					end
+				end
+			end
+			game:GetService("RunService").Stepped:Connect(function()
+				if Settings.NoClip then
+					applyNoClip()
+				elseif next(noclipBackup) ~= nil then
+					restoreNoClip()
+				end
+			end)
+			LocalPlayer.CharacterAdded:Connect(function()
+				table.clear(noclipBackup)
+			end)
+			function FarmModule.OnNoClip(v)
+				if not v then restoreNoClip() end
+			end
+		end
 		local map = autoFarmTab:PageSection({ Title = "Auto Farm", Subtitle = "The essentials - turn these on and go" }):Form()
 		local text = autoFarmTab
 			:PageSection({ Title = "Reload & Refill", Subtitle = "Reload blades and refill supplies automatically" })
@@ -8118,6 +8154,7 @@ local ok4, ok5 = xpcall(function(...)
 					"AutoFarmRaid"
 				)
 			end
+			resolve(map, "No Clip", "Walk through objects and walls.", "NoClip", "OnNoClip")
 			do
 				local cur = { "Attack Titan", "Armored Titan", "Female Titan", "Colossal Titan" }
 				local tmp = map:Row()
@@ -11405,6 +11442,9 @@ local ok4, ok5 = xpcall(function(...)
 				if data then
 					data:Disconnect()
 				end
+				return
+			end
+			if not Settings.NoClip then
 				return
 			end
 			if not (Settings.AutoFarm or Settings.AutoFarmThunder) or not save() then

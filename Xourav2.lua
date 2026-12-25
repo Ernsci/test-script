@@ -11484,17 +11484,131 @@ local ok4, ok5 = xpcall(function(...)
 			end
 			return val
 		end
-		local function isBroken()
-			local res = getRig()
-			if #res == 0 then
-				return false
+		local function getCharBladeParts()
+			local char = LocalPlayer.Character
+			local t = {}
+			if not char then
+				return t
 			end
-			for i, v in ipairs(res) do
-				if not v:GetAttribute("Broken") then
-					return false
+			for _, n in ipairs(char:GetDescendants()) do
+				if n:IsA("BasePart") and string.match(n.Name, "^Blade_%d+$") then
+					t[#t + 1] = n
 				end
 			end
-			return true
+			return t
+		end
+		local function getRigBlade()
+			local char = LocalPlayer.Character
+			local rig = char and char:FindFirstChild("Rig_" .. LocalPlayer.Name)
+			if not rig then
+				for _, d in ipairs((char and char:GetChildren()) or {}) do
+					if string.sub(d.Name, 1, 4) == "Rig_" then
+						rig = d
+						break
+					end
+				end
+			end
+			if not rig then
+				return nil
+			end
+			local left = rig:FindFirstChild("LeftHand")
+			local right = rig:FindFirstChild("RightHand")
+			local b1 = left and left:FindFirstChild("Blade_1")
+			local b2 = right and right:FindFirstChild("Blade_1")
+			return b1 or b2
+		end
+		local function isBroken()
+			local rigParts = getRig()
+			local charParts = getCharBladeParts()
+			local rigBlade = getRigBlade()
+			local anyIntact, anyBroken = false, false
+			local function mark(part)
+				if not part then
+					return
+				end
+				local broken = part:GetAttribute("Broken") == true
+					or (part:IsA("BasePart") and part.Transparency >= 1)
+				if broken then
+					anyBroken = true
+				else
+					anyIntact = true
+				end
+			end
+			mark(rigBlade)
+			for _, v in ipairs(rigParts) do
+				mark(v)
+			end
+			for _, v in ipairs(charParts) do
+				mark(v)
+			end
+			if anyIntact then
+				return false
+			end
+			if anyBroken then
+				return true
+			end
+			-- no blade parts found at all: don't false-trigger reload
+			return false
+		end
+		local function getBladeSetCount()
+			local v = LocalPlayer:GetAttribute("SH_Reloads")
+				or LocalPlayer:GetAttribute("Reloads")
+				or LocalPlayer:GetAttribute("BladeSets")
+			if type(v) == "number" then
+				return v, nil, tostring(v)
+			end
+			if type(v) == "string" then
+				local a, b = string.match(v, "(%d+)%s*/%s*(%d+)")
+				if a then
+					return tonumber(a), tonumber(b), v
+				end
+				local n = string.match(v, "(%d+)")
+				if n then
+					return tonumber(n), nil, v
+				end
+			end
+			local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+			local ui = pg and (pg:FindFirstChild("UI") or pg:FindFirstChild("Interface") or pg:FindFirstChild("Interface "))
+			if ui then
+				local hud = ui:FindFirstChild("HUD") or ui
+				for _, d in ipairs(hud:GetDescendants()) do
+					if d:IsA("TextLabel") or d:IsA("TextButton") then
+						local text = tostring(d.Text or "")
+						local a, b = string.match(text, "^(%d+)%s*/%s*(%d+)$")
+						if a and b then
+							return tonumber(a), tonumber(b), text
+						end
+					end
+				end
+			end
+			return nil, nil, nil
+		end
+		local function shouldAutoReloadBlades()
+			local sets, maxSets = getBladeSetCount()
+			local broken = isBroken()
+			if type(sets) == "number" then
+				if sets <= 0 then
+					return false, "refill", broken, sets, maxSets
+				end
+				if (sets == 1 or sets == 2) and broken then
+					return true, "reload", broken, sets, maxSets
+				end
+				if type(maxSets) == "number" and sets >= maxSets then
+					if broken and (os.clock() - (FarmModule.RefillDoneAt or -999)) > 8 then
+						return true, "reload-full", broken, sets, maxSets
+					end
+					return false, "full", broken, sets, maxSets
+				end
+				if broken then
+					return true, "reload", broken, sets, maxSets
+				end
+				return false, "ok", broken, sets, maxSets
+			end
+			-- unknown set count: only reload when clearly broken (no intact blade found)
+			if broken then
+				return true, "reload-unknown", broken, sets, maxSets
+			end
+			return false, "unknown", broken, sets, maxSets
 		end
 		FarmModule.BladesEmpty = function()
 			if isBroken() then
@@ -11563,14 +11677,18 @@ local ok4, ok5 = xpcall(function(...)
 			while isAlive() do
 				task.wait(0.25)
 				local val = FarmModule.ActorReloads and FarmModule.ActorReloads()
-				if not FarmModule.BladesEmpty() then
-					tmp = 0
-					FarmModule.ReloadRejects = 0
+				local shouldReload, reloadReason = shouldAutoReloadBlades()
+				if not shouldReload then
+					cur = nil
+					if not FarmModule.BladesEmpty() then
+						tmp = 0
+						FarmModule.ReloadRejects = 0
+					end
 				end
 				if
 					Settings.AutoReload
 					and FarmModule.CanUseHere()
-					and FarmModule.BladesEmpty()
+					and shouldReload
 					and (val == nil or val > 0)
 					and tmp < 2
 					and os.clock() - (FarmModule.RefillDoneAt or -999) > 1.5

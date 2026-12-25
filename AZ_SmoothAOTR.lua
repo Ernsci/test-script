@@ -6371,7 +6371,10 @@ local ok4, ok5 = xpcall(function(...)
 				{
 					name = "Enter",
 					run = function(key)
-						pcall(function()
+						if not (key and key:IsA("GuiButton") and key.Visible) then
+							return false
+						end
+						local ok = pcall(function()
 							GuiService2.SelectedObject = key
 						end)
 						task.wait(0.1)
@@ -6380,56 +6383,7 @@ local ok4, ok5 = xpcall(function(...)
 							task.wait(0.05)
 							VirtualInputManager2:SendKeyEvent(false, Enum.KeyCode.Return, false, game)
 						end)
-						return true
-					end,
-				},
-				{
-					name = "Activated signal",
-					run = function(key)
-						if type(firesignal) ~= "function" then
-							return false
-						end
-						return (pcall(firesignal, key.Activated))
-					end,
-				},
-				{
-					name = "Click signal",
-					run = function(key)
-						if type(firesignal) ~= "function" then
-							return false
-						end
-						return (pcall(firesignal, key.MouseButton1Click))
-					end,
-				},
-				{
-					name = "Mouse click",
-					run = function(size)
-						local gui = size:FindFirstAncestorOfClass("ScreenGui")
-						local guiInset = (gui and gui.IgnoreGuiInset) and Vector2.zero or GuiService2:GetGuiInset()
-						local dsAbsolutePosition = size.AbsolutePosition + size.AbsoluteSize / 2 + guiInset
-						return (
-							pcall(function()
-								VirtualInputManager2:SendMouseButtonEvent(dsAbsolutePosition.X, dsAbsolutePosition.Y, 0, true, game, 0)
-								task.wait(0.05)
-								VirtualInputManager2:SendMouseButtonEvent(dsAbsolutePosition.X, dsAbsolutePosition.Y, 0, false, game, 0)
-							end)
-						)
-					end,
-				},
-				{
-					name = "Gamepad A",
-					run = function(key)
-						pcall(function()
-							GuiService2.SelectedObject = key
-						end)
-						task.wait(0.1)
-						return (
-							pcall(function()
-								VirtualInputManager2:SendKeyEvent(true, Enum.KeyCode.ButtonA, false, game)
-								task.wait(0.05)
-								VirtualInputManager2:SendKeyEvent(false, Enum.KeyCode.ButtonA, false, game)
-							end)
-						)
+						return ok
 					end,
 				},
 			}

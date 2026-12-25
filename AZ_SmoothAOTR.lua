@@ -12876,153 +12876,121 @@ local ok4, ok5 = xpcall(function(...)
 		end
 		FarmModule.RefreshRetry()
 		task.spawn(function()
-			local buf, flag = nil, nil
-			local copy, cfg, list = 0, 0, false
-			local node, entry = 0, 0
-			local inst = nil
-			local function handler()
-				buf, flag = nil, nil
-				copy, cfg, list = 0, 0, false
-				node, entry = 0, 0
-				inst = nil
+			local lastRetry = 0
+			local pendingRetryAt = nil
+			local lastRewardsVisible = false
+			local function apply(msg)
+				if FarmModule.SetRetryStatus then pcall(FarmModule.SetRetryStatus, msg) end
 			end
-			local function helper(obj, input)
-				inst = "leave"
-				if node >= slot and entry > 0 and os.clock() - entry >= btn then
-					node = 0
-				end
-				if node >= slot or (node > 0 and os.clock() - entry < ref) then
-					apply("Leave sent - waiting for the game")
-					return
-				end
-				if not walkDescendants(obj, "^LEAVE") then
-					apply("Leave button not found")
-					return
-				end
-				node += 1
-				entry = os.clock()
-				apply("Leaving... (" .. input .. ")")
-				local val, tmp = isPOST()
-				if FarmModule.Debug then
-					Hub.dbg("[AZ AOTR v2] Leave fired:", val, tmp)
-				end
-				if node >= 2 then
-					local res = walkDescendants(obj, "^LEAVE")
-					if res then
-						pcall(isFirstAncestorOfClass, res, node)
+			local function rewardsVisible()
+				local ui = PlayerGui and PlayerGui:FindFirstChild("Interface")
+				local r = ui and ui:FindFirstChild("Rewards")
+				return r and r:IsA("GuiObject") and r.Visible == true
+			end
+			local function findRetryButton()
+				local ui = PlayerGui and PlayerGui:FindFirstChild("Interface")
+				if not ui then return nil end
+				local okP, p = pcall(function()
+					return ui.Rewards.Main.Info.Main.Buttons.Retry
+				end)
+				if okP and p then return p end
+				local rewards = ui:FindFirstChild("Rewards", true)
+				if rewards then
+					for _, d in ipairs(rewards:GetDescendants()) do
+						if d:IsA("GuiButton") then
+							local n = string.lower(d.Name)
+							local t = ""
+							pcall(function() t = string.lower(d.Text or "") end)
+							if n == "retry" or t == "retry" or n:find("retry", 1, true) or t:find("retry", 1, true) then
+								return d
+							end
+						end
 					end
 				end
-				if val then
-					apply("Leave sent (" .. input .. ")")
-					if Settings.RetryDone ~= 0 then
-						FarmModule.ResetRetry()
+				return nil
+			end
+			local function clickGui(btn)
+				if not btn then return false end
+				local clicked = false
+				pcall(function()
+					if typeof(firesignal) == "function" and btn.Activated then
+						firesignal(btn.Activated)
+						clicked = true
 					end
+				end)
+				pcall(function()
+					if typeof(getconnections) == "function" and btn.Activated then
+						for _, c in ipairs(getconnections(btn.Activated)) do
+							if c.Fire then c:Fire(); clicked = true end
+						end
+					end
+				end)
+				pcall(function()
+					local VIM = game:GetService("VirtualInputManager")
+					local inset = game:GetService("GuiService"):GetGuiInset()
+					local pos = btn.AbsolutePosition + (btn.AbsoluteSize / 2) + inset
+					VIM:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
+					task.wait(0.03)
+					VIM:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+					clicked = true
+				end)
+				return clicked
+			end
+			local function doRetry()
+				local cd = tonumber(Settings.RetryCooldown) or 3.0
+				if (os.clock() - lastRetry) < cd then return end
+				lastRetry = os.clock()
+				local btn = findRetryButton()
+				if btn then
+					clickGui(btn)
+					apply("Retry clicked")
+					Settings.RetryDone = (tonumber(Settings.RetryDone) or 0) + 1
+					scheduleRefresh()
+					FarmModule.RefreshRetry()
 				else
-					apply("Leave failed: " .. tostring(tmp))
-				end
-			end
-			local function applySetting(item)
-				if Settings.AutoLeaveWhenRetryComplete then
-					return ("%d/%d"):format(item, Settings.RetryAmount)
-				end
-				return tostring(item) .. " / endless"
-			end
-			local function cb(key)
-				if copy >= map and cfg > 0 and os.clock() - cfg >= state then
-					copy = 0
-				end
-				if copy >= map or (copy > 0 and os.clock() - cfg < count) then
-					apply("Retry sent - waiting for the game")
-					return
-				end
-				local data = walkDescendants(key, "^RETRY")
-				if not data then
 					apply("Retry button not found")
-					return
 				end
-				local prev, out = run(data):match("(%d+)%s*/%s*(%d+)")
-				prev, out = tonumber(prev), tonumber(out)
-				if prev and out and prev >= out then
-					apply("Retry vote already in")
-					copy = map
-					if cfg == 0 then
-						cfg = os.clock()
-					end
-					return
-				end
-				copy += 1
-				cfg = os.clock()
-				apply("Clicking Retry... (" .. applySetting(Settings.RetryDone + (list and 0 or 1)) .. ")")
-				local tmp, cur = isFirstAncestorOfClass(data, copy)
-				if FarmModule.Debug then
-					Hub.dbg("[AZ AOTR v2] Retry click:", tmp, cur)
-				end
-				if not tmp then
-					apply("Retry click failed: " .. tostring(cur))
-					return
-				end
-				task.wait(1)
-				local res = walkDescendants(key, "^RETRY")
-				local found = res and tonumber((run(res):match("(%d+)%s*/%s*%d+")))
-				local val = (not res) or (found and prev and found > prev)
-				if val then
-					copy = map
-					if not list then
-						list = true
-						Settings.RetryDone += 1
-						scheduleRefresh()
-						FarmModule.RefreshRetry()
-					end
-					apply("Retry clicked (" .. applySetting(Settings.RetryDone) .. ")")
-				else
-					apply("Click not registered - trying another method")
+				if Settings.UseRetryRemote then
+					pcall(function()
+						local RS = game:GetService("ReplicatedStorage")
+						local rem = RS:FindFirstChild("Assets")
+						rem = rem and rem:FindFirstChild("Remotes")
+						local g = rem and (rem:FindFirstChild("GET") or rem:FindFirstChild("POST"))
+						if g then Hub.Net.Fire(g, "Functions", "Retry", "Add") end
+					end)
 				end
 			end
 			while isAlive() do
-				task.wait(dst)
-				if not (Settings.AutoRetry or Settings.AutoLeave or Settings.AutoLeaveWhenRetryComplete) then
-					handler()
+				task.wait(0.25)
+				if not Settings.AutoRetry then
+					pendingRetryAt = nil
+					lastRewardsVisible = false
 					apply("Off")
 				elseif not callback() then
-					handler()
+					pendingRetryAt = nil
+					lastRewardsVisible = false
 					apply("Not available in the lobby / menu")
 				else
-					local res = isWalkDescendants()
-					if not res then
-						flag = flag or os.clock()
-						if os.clock() - flag >= set then
-							handler()
-						end
-						if not buf then
-							if Settings.AutoRetry then
-								apply("Waiting for the mission to finish (" .. applySetting(Settings.RetryDone) .. ")")
-							else
-								apply("Waiting for the mission to finish")
-							end
-						end
-					else
-						flag = nil
-						buf = buf or os.clock()
-						if os.clock() - buf < part then
-							apply("Mission completed - preparing")
-						elseif inst == "leave" or Settings.AutoLeave then
-							helper(res, "Auto Leave")
-						elseif Settings.AutoRetry then
-							if Settings.AutoLeaveWhenRetryComplete and Settings.RetryDone >= Settings.RetryAmount then
-								helper(res, ("after %d matches"):format(Settings.RetryAmount))
-							elseif Settings.AutoLeaveOnRetryBug and os.clock() - buf >= row then
-								helper(res, "Retry stuck")
-							else
-								cb(res)
-							end
+					local visible = rewardsVisible()
+					if visible and not lastRewardsVisible then
+						pendingRetryAt = os.clock() + (tonumber(Settings.RetryDelay) or 1.0)
+					end
+					if visible and pendingRetryAt and os.clock() >= pendingRetryAt then
+						pendingRetryAt = nil
+						doRetry()
+					end
+					if not visible then
+						pendingRetryAt = nil
+						if (tonumber(Settings.RetryDone) or 0) > 0 then
+							apply("Waiting for rewards... (" .. tostring(Settings.RetryDone) .. ")")
 						else
-							apply("Auto Leave After X Matches needs Auto Retry")
+							apply("Waiting for rewards...")
 						end
 					end
+					lastRewardsVisible = visible
 				end
 			end
-		end)
-	end
+		end)	end
 	do
 		local entry = 0.5
 		local node = 1.0

@@ -1,4 +1,4 @@
--- AZ AOTR v2 (rebranded/stripped from SmoothHub AOTR AE65 deobfuscated source)
+-- Xoura Hub (AZ AOTR v2 base, Xoura-styled rebrand)
 -- Target Game: Attack on Titan Revolution (PlaceId: 13379208636, GameId/UniverseId: 4658598196)
 -- Rebranded/stripped by AZ for personal use.
 
@@ -78,14 +78,14 @@ local ok4, ok5 = xpcall(function(...)
 			Hub._sayN = 0
 		end
 		Hub._sayLast = now
-		Hub.out("[AZ AOTR v2]", ...)
+		Hub.out("[Xoura Hub]", ...)
 	end
 	Hub.PROFILE = true
 	Hub.T0 = os.clock()
 	function Hub.prof(name8)
 		Hub.LastProf = tostring(name8)
 		if Hub.PROFILE then
-			Hub.out(string.format("[AZ AOTR v2] +%.2fs main: %s", os.clock() - Hub.T0, name8))
+			Hub.out(string.format("[Xoura Hub] +%.2fs main: %s", os.clock() - Hub.T0, name8))
 		end
 	end
 	Hub.Warmup = {}
@@ -119,11 +119,11 @@ local ok4, ok5 = xpcall(function(...)
 			return tostring(key) .. "\n" .. debug.traceback()
 		end)
 		if not ok then
-			Hub.out("[AZ AOTR v2] block " .. tostring(name5) .. " failed to load: " .. tostring(res))
+			Hub.out("[Xoura Hub] block " .. tostring(name5) .. " failed to load: " .. tostring(res))
 		end
 	end
 	Hub.say(
-		"Loading AZ AOTR v2 | Attack on Titan Revolution ("
+		"Loading Xoura Hub | Attack on Titan Revolution ("
 			.. (InLobby and "Lobby" or "In-game")
 			.. ") ... [build "
 			.. Hub.BUILD
@@ -832,7 +832,7 @@ local ok4, ok5 = xpcall(function(...)
 				return false
 			end
 			local name = gui.Name
-			return name:find("AZ AOTR v2", 1, true) or name:find("AZ_AOTR_v2", 1, true) or name:find("Cascade", 1, true)
+			return name:find("XouraHub", 1, true) or name:find("Xoura Hub", 1, true) or name:find("AZ AOTR v2", 1, true) or name:find("AZ_AOTR_v2", 1, true) or name:find("Cascade", 1, true)
 		end
 		local function isA(arg)
 			local val = arg
@@ -933,7 +933,7 @@ local ok4, ok5 = xpcall(function(...)
 			end
 			table.sort(val)
 			local res = {
-				"AZ AOTR v2 signal compare  " .. os.date("%H:%M:%S"),
+				"Xoura Hub signal compare  " .. os.date("%H:%M:%S"),
 				("%d changes, %d number-only changes hidden"):format(#val, tmp),
 				"",
 			}
@@ -1055,7 +1055,7 @@ local ok4, ok5 = xpcall(function(...)
 				return false
 			end
 			local name = gui.Name
-			return name:find("AZ AOTR v2", 1, true) or name:find("AZ_AOTR_v2", 1, true) or name:find("Cascade", 1, true)
+			return name:find("XouraHub", 1, true) or name:find("Xoura Hub", 1, true) or name:find("AZ AOTR v2", 1, true) or name:find("AZ_AOTR_v2", 1, true) or name:find("Cascade", 1, true)
 		end
 		local function cb(obj)
 			local val = obj
@@ -2535,8 +2535,8 @@ local ok4, ok5 = xpcall(function(...)
 		end)
 	end
 	local ConfigStore = {
-		DEFAULT_NAME = "AZ AOTR v2 | Default",
-		DEFAULT_LOOK = { Theme = "Blue", Accent = "Blue", UIBlur = false, Dropshadow = false, Keybind = "B" },
+		DEFAULT_NAME = "Xoura Hub | Default",
+		DEFAULT_LOOK = { Theme = "Dark", Accent = "Xoura", UIBlur = false, Dropshadow = false, Keybind = "B" },
 	}
 	do
 		local DEFAULT_CONFIG = ConfigStore.DEFAULT_NAME
@@ -3099,7 +3099,7 @@ local ok4, ok5 = xpcall(function(...)
 			local ok, err = pcall(item9, ...)
 			entry = entry - 1
 			if not ok then
-				Hub.dbg("[AZ AOTR v2][ui]", tostring(err))
+				Hub.dbg("[Xoura Hub][ui]", tostring(err))
 			end
 			return ok
 		end
@@ -3768,7 +3768,7 @@ local ok4, ok5 = xpcall(function(...)
 			end
 			local ok, err, ok2 = pcall(tmp, val.M, x.stack, b, x)
 			if not ok then
-				Hub.dbg("[AZ AOTR v2][ui] " .. tostring(a) .. ": " .. tostring(err))
+				Hub.dbg("[Xoura Hub][ui] " .. tostring(a) .. ": " .. tostring(err))
 				return nil
 			end
 			if not err then
@@ -3934,7 +3934,7 @@ local ok4, ok5 = xpcall(function(...)
 			end
 			pcall(function()
 				if res.ScreenGui then
-					res.ScreenGui.Name = "AZ AOTR v2"
+					res.ScreenGui.Name = "XouraHub"
 				end
 			end)
 			local tbl = { W = res }
@@ -4076,12 +4076,12 @@ local ok4, ok5 = xpcall(function(...)
 	end)
 	if not ok3 or type(MacUI) ~= "table" then
 		Hub.say("Could not load the interface. Check your internet connection.")
-		Hub.dbg("[AZ AOTR v2] โหลด UI ไม่สำเร็จ:", tostring(MacUI))
+		Hub.dbg("[Xoura Hub] โหลด UI ไม่สำเร็จ:", tostring(MacUI))
 		pcall(function()
 			game:GetService("StarterGui"):SetCore(
 				"SendNotification",
 				{
-					Title = "AZ AOTR v2",
+					Title = "Xoura Hub",
 					Text = "โหลด UI ไม่สำเร็จ (เช็คเน็ต/ลิงก์ GitHub)",
 					Duration = 8,
 				}
@@ -4364,8 +4364,9 @@ local ok4, ok5 = xpcall(function(...)
 			end
 		end
 	end
-	if UiProfile.AccentFix ~= "AE40" then
+	if UiProfile.AccentFix ~= "XOURA1" then
 		UiProfile.Theme, UiProfile.Accent = nil, nil
+		UiProfile.AccentFix = "XOURA1"
 	end
 	if type(Profile.Cfg) == "table" then
 		applyConfig(Profile.Cfg)
@@ -4781,6 +4782,7 @@ local ok4, ok5 = xpcall(function(...)
 	do
 		do
 			local accentTable = {
+				{ "Xoura", "#50C9CE" },
 				{
 					"Black",
 					"#9A9AA0",
@@ -4900,12 +4902,14 @@ local ok4, ok5 = xpcall(function(...)
 			end)
 		end
 		UI = MacUI.New({
-			Name = "AZ AOTR v2 AOTR",
+			Name = "Xoura Hub",
 			WindowPill = true,
 			Theme = MacUI.Themes.Dark,
-			Accent = (table.find(accentList, UiProfile.Theme) and MacUI.Accents[UiProfile.Theme])
-				or MacUI.Accents[ConfigStore.DEFAULT_LOOK.Theme]
-				or MacUI.Accents.Pink,
+			Accent = (table.find(accentList, UiProfile.Accent) and MacUI.Accents[UiProfile.Accent])
+				or (table.find(accentList, UiProfile.Theme) and MacUI.Accents[UiProfile.Theme])
+				or MacUI.Accents[ConfigStore.DEFAULT_LOOK.Accent]
+				or MacUI.Accents.Xoura
+				or MacUI.Accents.Dark,
 		})
 		cleanupHandle = UI
 		Hub.IS_TOUCH = false
@@ -4926,8 +4930,8 @@ local ok4, ok5 = xpcall(function(...)
 			end
 		end)
 		Window = UI:Window({
-			Title = "Attack on Titan Revolution",
-			Subtitle = "AZ AOTR v2 | v32",
+			Title = "Xoura Hub",
+			Subtitle = "Attack on Titan Revolution",
 			Size = data3,
 			Resizable = true,
 			Draggable = true,
@@ -30653,7 +30657,7 @@ local ok4, ok5 = xpcall(function(...)
 				Cfg = Settings,
 				Hub = FeatureFlags,
 				UI = {
-					AccentFix = "AE40",
+					AccentFix = "XOURA1",
 					Theme = tmp3,
 					Accent = tmp4,
 					UIBlur = Window.UIBlur,

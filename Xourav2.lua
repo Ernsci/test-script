@@ -2350,6 +2350,7 @@ local ok4, ok5 = xpcall(function(...)
 			"RefillPickThunder",
 			"RefillFar",
 			"SafeFarm",
+			"AutoReloadRefill",
 			"AutoReload",
 			"AutoRefillsBlade",
 			"AutoRefillsThunder",
@@ -8476,138 +8477,34 @@ local ok4, ok5 = xpcall(function(...)
 			end)
 		end
 		resolve(map, "Slash Effects (Nape)", "Sparks and blood burst around you on each nape slash.", "SlashFx", nil)
-		resolve(text, "Auto Reload", "Reloads your blades when they run out.", "AutoReload", "OnAutoReload")
 		do
-			local list = { "Smart", "Blade", "Thunder Spears" }
-			local cfg = { "RefillSmart", "RefillPickBlade", "RefillPickThunder" }
-			local copy = { "AutoRefillsBlade", "AutoRefillsThunder" }
-			local entry = { "OnAutoRefillsBlade", "OnAutoRefillsThunder" }
-			if not Settings.RefillEnabled and (Settings.AutoRefillsBlade or Settings.AutoRefillsThunder) then
-				Settings.RefillEnabled = true
-				Settings.RefillPickBlade = Settings.AutoRefillsBlade and true or false
-				Settings.RefillPickThunder = Settings.AutoRefillsThunder and true or false
-			end
-			local function handler()
-				if Settings.RefillEnabled and Settings.RefillSmart then
-					return
-				end
-				for i, v in ipairs(copy) do
-					local val = (Settings.RefillEnabled and Settings[cfg[i + 1]]) and true or false
-					if Settings[v] ~= val then
-						Settings[v] = val
-						FarmModule.Fire(entry[i], val)
-					end
-				end
+			local function syncReloadRefill(on)
+				local enabled = on and true or false
+				Settings.AutoReloadRefill = enabled
+				Settings.AutoReload = enabled
+				Settings.RefillEnabled = enabled
+				Settings.RefillSmart = true
+				Settings.RefillPickBlade = true
+				Settings.RefillPickThunder = true
+				Settings.AutoRefillsBlade = enabled
+				Settings.AutoRefillsThunder = enabled
+				FarmModule.Fire("OnAutoReload", enabled)
+				FarmModule.Fire("OnAutoRefillsBlade", enabled)
+				FarmModule.Fire("OnAutoRefillsThunder", enabled)
 				scheduleRefresh()
 			end
-			handler()
-			local function applySetting()
-				local val = {}
-				for i, v in ipairs(cfg) do
-					if Settings[v] then
-						val[#val + 1] = i
-					end
-				end
-				return val
+			if Settings.AutoReloadRefill == nil then
+				Settings.AutoReloadRefill = (Settings.AutoReload or Settings.RefillEnabled or Settings.AutoRefillsBlade or Settings.AutoRefillsThunder) and true or false
 			end
-			local node = false
-			local out, data, inst = nil, nil, nil
-			local prev = { "None", "Smart", "Blade", "Thunder Spears", "Both" }
-			local function isRefillSmart()
-				if Settings.RefillSmart then
-					return 2
-				end
-				if Settings.RefillPickBlade and Settings.RefillPickThunder then
-					return 5
-				end
-				if Settings.RefillPickBlade then
-					return 3
-				end
-				if Settings.RefillPickThunder then
-					return 4
-				end
-				return 1
-			end
-			local function helper()
-				node = true
-				if out then
-					pcall(function()
-						out.Value = Settings.RefillEnabled and true or false
-					end)
-				end
-				if data then
-					pcall(function()
-						data.Value = applySetting()
-					end)
-				end
-				if inst then
-					pcall(function()
-						inst.Value = isRefillSmart()
-						inst.Label = prev[isRefillSmart()]
-					end)
-				end
-				node = false
-			end
-			local function cb(item)
-				local val = type(item) == "table" and item or { item }
-				local res = uiKey.ValidIndexes(val, #list)
-				for i, v in ipairs(cfg) do
-					Settings[v] = table.find(res, i) ~= nil
-				end
-				handler()
-			end
-			local cur = text:Row()
-			cur:Left():TitleStack({ Title = "Enable [ Auto Refill ]", Subtitle = "Turn Auto Refill on or off." })
-			out = cur:Right():Toggle({
-				Value = Settings.RefillEnabled and true or false,
-				ValueChanged = function(key, val)
-					if node then
-						return
-					end
-					Settings.RefillEnabled = val and true or false
-					handler()
+			syncReloadRefill(Settings.AutoReloadRefill)
+			local row = text:Row()
+			row:Left():TitleStack({ Title = "Auto Reload | Refill", Subtitle = "AOTR_GUI-style combined reload/refill (0/3 refill, 1/2 broken reload)." })
+			row:Right():Toggle({
+				Value = Settings.AutoReloadRefill and true or false,
+				ValueChanged = function(_, val)
+					syncReloadRefill(val)
 				end,
 			})
-			local tmp = text:Row()
-			tmp:Left():TitleStack({ Title = "Select Equip", Subtitle = "Smart refills the weapon you are holding." })
-			local ok, res = pcall(function()
-				return tmp:Right():PopUpButton({
-					Options = list,
-					Maximum = #list,
-					Value = applySetting(),
-					ValueChanged = function(key, val)
-						if node then
-							return
-						end
-						cb(val)
-					end,
-				})
-			end)
-			if ok and res then
-				data = res
-				pcall(stylePullDown, res)
-			else
-				local val = { {}, { 1 }, { 2 }, { 3 }, { 2, 3 } }
-				inst = tmp:Right():PullDownButton({
-					Label = prev[isRefillSmart()],
-					Options = prev,
-					Value = isRefillSmart(),
-					ValueChanged = function(key, target)
-						if node then
-							return
-						end
-						if type(target) == "table" then
-							target = target[1]
-						end
-						if type(target) ~= "number" or not val[target] then
-							return
-						end
-						key.Label = prev[target]
-						cb(val[target])
-					end,
-				})
-				pcall(stylePullDown, inst)
-			end
 			resolve(text, "Long Range Refill", "Refills from anywhere. Uses the station if refused.", "RefillFar", nil)
 			apply(
 				text,
@@ -8618,10 +8515,6 @@ local ok4, ok5 = xpcall(function(...)
 				"RefillStandoff",
 				nil
 			)
-			Widgets.Add(function()
-				handler()
-				helper()
-			end)
 		end
 		do
 			local prev = text:Row()
@@ -31620,6 +31513,8 @@ local ok4, ok5 = xpcall(function(...)
 			"AutoStartRaid",
 			"AutoCreateWave",
 			"AutoStartWave",
+			"AutoReloadRefill",
+			"AutoReload",
 			"AutoRefillsBlade",
 			"AutoRefillsThunder",
 			"AutoRefillWave",

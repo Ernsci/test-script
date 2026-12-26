@@ -359,6 +359,7 @@ local ok4, ok5 = xpcall(function(...)
 		ThunderRange = 10000,
 		AutoFarmSmart = false,
 		FarmMode = "Smart",
+		BladeFarmMode = "Up & Down",
 		RefillEnabled = false,
 		RefillSmart = true,
 		RefillPickBlade = true,
@@ -2515,6 +2516,7 @@ local ok4, ok5 = xpcall(function(...)
 		for i, row in ipairs({
 			"MarketSpinPack",
 			"FarmMode",
+			"BladeFarmMode",
 			"MissionSelect",
 			"MissionObjective",
 			"MissionLevel",
@@ -8514,6 +8516,39 @@ local ok4, ok5 = xpcall(function(...)
 				end,
 			})
 			pcall(stylePullDown, btn)
+			do
+				local bladeModes = { "Up & Down", "Tween" }
+				local modeRow = map:Row()
+				modeRow:Left():TitleStack({
+					Title = "Blade Farm Mode",
+					Subtitle = "Up & Down (vertical bounce) or Tween (smooth orbit flight above titans).",
+				})
+				local function getBladeModeIdx()
+					return table.find(bladeModes, Settings.BladeFarmMode) or 1
+				end
+				local modeBtn = modeRow:Right():PullDownButton({
+					Label = bladeModes[getBladeModeIdx()],
+					Options = bladeModes,
+					Value = getBladeModeIdx(),
+					ValueChanged = function(key, target)
+						if type(target) == "table" then
+							target = target[1]
+						end
+						if type(target) ~= "number" or not bladeModes[target] then
+							return
+						end
+						Settings.BladeFarmMode = bladeModes[target]
+						key.Label = bladeModes[target]
+						scheduleRefresh()
+					end,
+				})
+				pcall(stylePullDown, modeBtn)
+				Widgets.Add(function()
+					local idx = getBladeModeIdx()
+					modeBtn.Value = idx
+					modeBtn.Label = bladeModes[idx]
+				end)
+			end
 			local label = map:Row()
 			label:Left():TitleStack({ Title = "Status" })
 			local kind = label:Right():Label({ Text = "Off" })
@@ -11030,37 +11065,59 @@ local ok4, ok5 = xpcall(function(...)
 					prev, cur = tmp, nil
 				end
 				if res and isAutoFarm() then
-					local pos = res.Position
-					local stayHeight = FarmModule.StayHeight or 200
-					local stayTime = FarmModule.StayTime or 0.8
-					local n = math.max(FarmModule.SafeLift or 0, 0)
-					if not cur or pos.Y < cur - 8 or pos.Y > cur + n + stayHeight + 30 then
-						cur = pos.Y
-					end
-					local val = cur + n
-					local vec = Vector3.new(pos.X, val, pos.Z)
-					if pos.Y < val - 3 then
-						cb(pos, vec, stayTime)
-					elseif pos.Y > val + 3 then
-						cb(pos, vec, stayTime)
-						if FarmModule.AutoClickReady() then
-							FarmModule.NoteClick()
+					if Settings.BladeFarmMode == "Tween" then
+						cur = nil
+						local targetNape = BladeState.Target and getNape(BladeState.Target)
+						if targetNape and targetNape.Parent then
+							local finalPos = targetNape.Position + Vector3.new(0, 100, 0)
+							local toTarget = finalPos - res.Position
+							local flat = Vector3.new(toTarget.X, 0, toTarget.Z)
+							local dist = flat.Magnitude
+							local vertical = Vector3.new(0, (finalPos.Y - res.Position.Y) * 6, 0)
+							local vel
+							if dist > 0.01 then
+								local radial = flat / dist
+								local tangent = Vector3.new(-radial.Z, 0, radial.X)
+								vel = tangent * 650 + radial * ((dist - 45) * 6) + vertical
+							else
+								vel = vertical
+							end
+							if vel.X ~= vel.X or vel.Y ~= vel.Y or vel.Z ~= vel.Z then
+								vel = vertical
+							end
+							if vel.Magnitude > 900 then
+								vel = vel.Unit * 900
+							end
 							pcall(function()
-								if FarmModule.ClickDown then
-									FarmModule.ClickDown()
+								res.AssemblyLinearVelocity = vel
+								local ch = LocalPlayer.Character
+								if ch then
+									for _, part in ipairs(ch:GetChildren()) do
+										if part:IsA("BasePart") then
+											part.CanCollide = false
+										end
+									end
 								end
 							end)
-							task.wait(0.05)
+						else
 							pcall(function()
-								if FarmModule.ClickUp then
-									FarmModule.ClickUp()
-								end
+								res.AssemblyLinearVelocity = Vector3.zero
 							end)
 						end
 					else
-						local obj = vec + Vector3.new(0, stayHeight, 0)
-						if cb(vec, obj, stayTime) then
-							cb(obj, vec, stayTime)
+						local pos = res.Position
+						local stayHeight = FarmModule.StayHeight or 200
+						local stayTime = FarmModule.StayTime or 0.8
+						local n = math.max(FarmModule.SafeLift or 0, 0)
+						if not cur or pos.Y < cur - 8 or pos.Y > cur + n + stayHeight + 30 then
+							cur = pos.Y
+						end
+						local val = cur + n
+						local vec = Vector3.new(pos.X, val, pos.Z)
+						if pos.Y < val - 3 then
+							cb(pos, vec, stayTime)
+						elseif pos.Y > val + 3 then
+							cb(pos, vec, stayTime)
 							if FarmModule.AutoClickReady() then
 								FarmModule.NoteClick()
 								pcall(function()
@@ -11075,11 +11132,30 @@ local ok4, ok5 = xpcall(function(...)
 									end
 								end)
 							end
+						else
+							local obj = vec + Vector3.new(0, stayHeight, 0)
+							if cb(vec, obj, stayTime) then
+								cb(obj, vec, stayTime)
+								if FarmModule.AutoClickReady() then
+									FarmModule.NoteClick()
+									pcall(function()
+										if FarmModule.ClickDown then
+											FarmModule.ClickDown()
+										end
+									end)
+									task.wait(0.05)
+									pcall(function()
+										if FarmModule.ClickUp then
+											FarmModule.ClickUp()
+										end
+									end)
+								end
+							end
 						end
 					end
 				elseif
 					res
-					and cur
+					and (cur or Settings.BladeFarmMode == "Tween")
 					and (FarmModule.SafeLift or 0) > 0
 					and Settings.AutoFarm
 					and not Settings.AutoFarmThunder

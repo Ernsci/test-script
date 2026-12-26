@@ -8717,7 +8717,8 @@ local ok4, ok5 = xpcall(function(...)
 				return false
 			end
 			local station = opts.stationPos
-			local targetPos = station + Vector3.new(0, 10, 0)
+			local above = math.max(3, tonumber(opts.above) or 6)
+			local targetPos = station + Vector3.new(0, above, 0)
 			local lastFire = 0
 			local started = os.clock()
 			while isAlive() do
@@ -8744,7 +8745,7 @@ local ok4, ok5 = xpcall(function(...)
 				pcall(function()
 					hrp.AssemblyLinearVelocity = dir * speed
 				end)
-				if (os.clock() - lastFire) >= 4 then
+				if (os.clock() - lastFire) >= 1 then
 					lastFire = os.clock()
 					pcall(function()
 						opts.remote:InvokeServer(table.unpack(opts.args))

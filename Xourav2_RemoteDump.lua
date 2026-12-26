@@ -1,23 +1,25 @@
--- Xourav2 Dependency & Remote Inspector
--- Checks every RemoteEvent, RemoteFunction, ReplicatedStorage folder, workspace object,
--- and character blade/refill dependency required by Xourav2.lua.
+-- Xourav2 Full Lobby & Match Deep Dumper
+-- Dumps every Remote, ReplicatedStorage tree, Workspace/NPC/Prompt tree,
+-- PlayerGui menus/buttons, LocalPlayer data/attributes, and ModuleScript paths
+-- for building Xoura Hub features (Lobby, Missions, Raids, Spins, Shop, Quests, Farm).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Lighting = game:GetService("Lighting")
 local LocalPlayer = Players.LocalPlayer
 
 local lines = {}
-local function log(msg)
-	local s = tostring(msg)
-	lines[#lines + 1] = s
-	print(s)
+local function add(msg)
+	lines[#lines + 1] = tostring(msg)
 end
 
 local function section(title)
-	log("")
-	log("============================================================")
-	log(" " .. title)
-	log("============================================================")
+	add("")
+	add("======================================================================")
+	add(" " .. title)
+	add("======================================================================")
 end
 
 local function safePath(inst)
@@ -30,228 +32,391 @@ local function safePath(inst)
 	return ok and res or tostring(inst)
 end
 
-local function findByPath(root, parts)
-	local cur = root
-	for _, name in ipairs(parts) do
-		if not cur then
-			return nil
+local function formatValue(inst)
+	if inst:IsA("ValueBase") then
+		local ok, v = pcall(function()
+			return inst.Value
+		end)
+		if ok then
+			return " = " .. tostring(v)
 		end
-		cur = cur:FindFirstChild(name)
 	end
-	return cur
+	return ""
 end
 
-local function checkPath(label, root, parts, expectedClass)
-	local inst = findByPath(root, parts)
-	if not inst then
-		log(string.format("[MISSING] %-36s -> %s.%s", label, root.Name, table.concat(parts, ".")))
-		return nil
-	end
-	local classOk = (not expectedClass) or inst:IsA(expectedClass)
-	local tag = classOk and "[  OK   ]" or "[ WARN  ]"
-	log(string.format("%s %-36s -> %s (%s)", tag, label, safePath(inst), inst.ClassName))
-	return inst
-end
-
--- 1. Environment / Place Info
-section("1. GAME & ENVIRONMENT")
-log("PlaceId  : " .. tostring(game.PlaceId))
-log("GameId   : " .. tostring(game.GameId))
-log("JobId    : " .. tostring(game.JobId))
-log("Player   : " .. (LocalPlayer and (LocalPlayer.Name .. " (" .. tostring(LocalPlayer.UserId) .. ")") or "nil"))
-
--- 2. Core Xourav2 Required Remotes & Folders
-section("2. REQUIRED REPLICATEDSTORAGE PATHS")
-checkPath("Assets folder", ReplicatedStorage, { "Assets" })
-local remotesFolder = checkPath("Assets.Remotes folder", ReplicatedStorage, { "Assets", "Remotes" })
-checkPath("POST remote (Slash/Register/Reload)", ReplicatedStorage, { "Assets", "Remotes", "POST" }, "RemoteEvent")
-checkPath("GET remote (Blades/Spears/Lobby)", ReplicatedStorage, { "Assets", "Remotes", "GET" }, "RemoteFunction")
-checkPath("Top-level Remotes (optional)", ReplicatedStorage, { "Remotes" })
-checkPath("Missions folder", ReplicatedStorage, { "Missions" })
-checkPath("Modules folder", ReplicatedStorage, { "Modules" })
-checkPath("Objectives folder", ReplicatedStorage, { "Objectives" })
-checkPath("Perks folder", ReplicatedStorage, { "Perks" })
-
--- 3. All Children of ReplicatedStorage.Assets.Remotes
-section("3. ALL INSTANCES IN Assets.Remotes")
-if remotesFolder then
-	local children = remotesFolder:GetChildren()
-	table.sort(children, function(a, b)
-		return a.Name < b.Name
+local function formatAttrs(inst)
+	local ok, attrs = pcall(function()
+		return inst:GetAttributes()
 	end)
-	for _, child in ipairs(children) do
-		log(string.format("  - %-28s [%s]", child.Name, child.ClassName))
+	if not ok or type(attrs) ~= "table" then
+		return ""
 	end
-else
-	log("  (ReplicatedStorage.Assets.Remotes not found)")
+	local keys = {}
+	for k in pairs(attrs) do
+		keys[#keys + 1] = k
+	end
+	if #keys == 0 then
+		return ""
+	end
+	table.sort(keys)
+	local parts = {}
+	for i = 1, math.min(#keys, 8) do
+		local k = keys[i]
+		parts[#parts + 1] = tostring(k) .. "=" .. tostring(attrs[k])
+	end
+	if #keys > 8 then
+		parts[#parts + 1] = ("...+%d"):format(#keys - 8)
+	end
+	return " {" .. table.concat(parts, ", ") .. "}"
 end
 
--- 4. Full Scan of ALL RemoteEvents / RemoteFunctions / Bindables in ReplicatedStorage
-section("4. ALL REMOTES IN REPLICATEDSTORAGE")
+-- Depth-bounded tree printer with noise suppression for massive geometry folders
+local SKIP_CHILDREN_CLASSES = {
+	MeshPart = true,
+	UnionOperation = true,
+	SpecialMesh = true,
+	Texture = true,
+	Decal = true,
+	ParticleEmitter = true,
+	Sound = true,
+	Animation = true,
+}
+
+local function dumpTree(root, maxDepth, maxChildrenPerNode, skipGeometry)
+	maxDepth = maxDepth or 4
+	maxChildrenPerNode = maxChildrenPerNode or 60
+	local totalNodes = 0
+	local maxNodes = 2500
+
+	local function walk(inst, depth, prefix)
+		if totalNodes >= maxNodes then
+			return
+		end
+		local ok, children = pcall(function()
+			return inst:GetChildren()
+		end)
+		if not ok or not children or #children == 0 then
+			return
+		end
+		table.sort(children, function(a, b)
+			if a.ClassName ~= b.ClassName then
+				return a.ClassName < b.ClassName
+			end
+			return a.Name < b.Name
+		end)
+
+		local shown = 0
+		for idx, child in ipairs(children) do
+			if totalNodes >= maxNodes then
+				add(prefix .. "... (node cap reached)")
+				return
+			end
+			if shown >= maxChildrenPerNode then
+				add(prefix .. ("... (+%d more children)"):format(#children - shown))
+				return
+			end
+
+			local isNoise = skipGeometry and SKIP_CHILDREN_CLASSES[child.ClassName]
+				and not child:FindFirstChildOfClass("ProximityPrompt")
+				and not child:FindFirstChildOfClass("ClickDetector")
+			if not isNoise then
+				shown = shown + 1
+				totalNodes = totalNodes + 1
+				local subCount = 0
+				pcall(function()
+					subCount = #child:GetChildren()
+				end)
+				local extra = ""
+				if child:IsA("TextLabel") or child:IsA("TextButton") or child:IsA("TextBox") then
+					local txt = tostring(child.Text or ""):gsub("%s+", " ")
+					if #txt > 40 then
+						txt = txt:sub(1, 40) .. "..."
+					end
+					if txt ~= "" then
+						extra = ' Text="' .. txt .. '"'
+					end
+				elseif child:IsA("ProximityPrompt") then
+					extra = (' Action="%s" Obj="%s" Dist=%s'):format(
+						tostring(child.ActionText),
+						tostring(child.ObjectText),
+						tostring(child.MaxActivationDistance)
+					)
+				end
+				local countTag = subCount > 0 and (" (" .. tostring(subCount) .. ")") or ""
+				add(string.format(
+					"%s%s [%s]%s%s%s%s",
+					prefix,
+					child.Name,
+					child.ClassName,
+					countTag,
+					formatValue(child),
+					extra,
+					formatAttrs(child)
+				))
+				if depth < maxDepth and subCount > 0 and not SKIP_CHILDREN_CLASSES[child.ClassName] then
+					walk(child, depth + 1, prefix .. "  ")
+				end
+			end
+		end
+	end
+
+	add(safePath(root) .. " [" .. root.ClassName .. "]" .. formatAttrs(root))
+	walk(root, 1, "  ")
+end
+
+-- ======================================================================
+-- 1. GAME & ENVIRONMENT
+-- ======================================================================
+section("1. GAME & ENVIRONMENT")
+add("PlaceId   : " .. tostring(game.PlaceId))
+add("GameId    : " .. tostring(game.GameId))
+add("JobId     : " .. tostring(game.JobId))
+add("Player    : " .. (LocalPlayer and (LocalPlayer.Name .. " (" .. tostring(LocalPlayer.UserId) .. ")") or "nil"))
+add("Timestamp : " .. os.date("%Y-%m-%d %H:%M:%S"))
+local modeGuess = workspace:FindFirstChild("Titans") and "MATCH / RAID" or "LOBBY"
+add("ModeGuess : " .. modeGuess)
+
+-- ======================================================================
+-- 2. ALL REMOTES & BINDABLES ACROSS THE ENTIRE GAME
+-- ======================================================================
+section("2. ALL REMOTES & BINDABLES (ALL SERVICES)")
 local remoteClasses = {
 	RemoteEvent = true,
 	RemoteFunction = true,
 	UnreliableRemoteEvent = true,
+	BindableEvent = true,
+	BindableFunction = true,
 }
-local allRemotes = {}
-for _, desc in ipairs(ReplicatedStorage:GetDescendants()) do
-	if remoteClasses[desc.ClassName] then
-		allRemotes[#allRemotes + 1] = desc
-	end
+local servicesToScan = {
+	ReplicatedStorage,
+	workspace,
+	Players,
+	StarterGui,
+	StarterPlayer,
+	Lighting,
+}
+local foundRemotes = {}
+local seenRemote = {}
+for _, svc in ipairs(servicesToScan) do
+	pcall(function()
+		for _, desc in ipairs(svc:GetDescendants()) do
+			if remoteClasses[desc.ClassName] and not seenRemote[desc] then
+				seenRemote[desc] = true
+				foundRemotes[#foundRemotes + 1] = desc
+			end
+		end
+	end)
 end
-table.sort(allRemotes, function(a, b)
+table.sort(foundRemotes, function(a, b)
 	return safePath(a) < safePath(b)
 end)
-log("Total remotes found in ReplicatedStorage: " .. tostring(#allRemotes))
-for _, r in ipairs(allRemotes) do
-	log(string.format("  [%s] %s", r.ClassName, safePath(r)))
+add("Total Remotes/Bindables found: " .. tostring(#foundRemotes))
+for _, r in ipairs(foundRemotes) do
+	add(string.format("  [%-21s] %s%s", r.ClassName, safePath(r), formatAttrs(r)))
 end
 
--- 5. Workspace Dependencies
-section("5. REQUIRED WORKSPACE PATHS")
-local titansFolder = checkPath("workspace.Titans", workspace, { "Titans" })
-checkPath("workspace.Characters", workspace, { "Characters" })
-local unclimbable = checkPath("workspace.Unclimbable", workspace, { "Unclimbable" })
-checkPath("workspace.Climbable", workspace, { "Climbable" })
-checkPath("workspace.Waves", workspace, { "Waves" })
-checkPath("workspace.Cannon", workspace, { "Cannon" })
+-- ======================================================================
+-- 3. FULL REPLICATEDSTORAGE TREE
+-- ======================================================================
+section("3. REPLICATEDSTORAGE TREE (depth 4)")
+dumpTree(ReplicatedStorage, 4, 80, true)
 
--- 6. Sample Titans & Hitboxes / Nape Check
-section("6. LIVE TITANS & NAPE HITBOX CHECK")
-if titansFolder then
-	local titans = titansFolder:GetChildren()
-	log("Titans count: " .. tostring(#titans))
-	local shown = 0
-	for _, t in ipairs(titans) do
-		if t:IsA("Model") then
-			shown = shown + 1
-			if shown <= 6 then
-				local hum = t:FindFirstChildOfClass("Humanoid")
-				local hitboxes = t:FindFirstChild("Hitboxes")
-				local hit = hitboxes and hitboxes:FindFirstChild("Hit")
-				local nape = (hit and hit:FindFirstChild("Nape"))
-					or (hitboxes and hitboxes:FindFirstChild("Nape"))
-					or t:FindFirstChild("Nape", true)
-				local fake = t:FindFirstChild("Fake")
-				log(string.format(
-					"  - %-22s | HP=%s/%s | Hitboxes=%s | Nape=%s | Fake=%s",
-					t.Name,
-					hum and string.format("%.0f", hum.Health) or "nil",
-					hum and string.format("%.0f", hum.MaxHealth) or "nil",
-					hitboxes and "yes" or "no",
-					nape and safePath(nape) or "MISSING",
-					fake and "yes" or "no"
-				))
+-- ======================================================================
+-- 4. ALL MODULESCRIPTS (ReplicatedStorage & LocalPlayer)
+-- ======================================================================
+section("4. ALL MODULESCRIPTS")
+local modules = {}
+local function collectModules(root)
+	pcall(function()
+		for _, desc in ipairs(root:GetDescendants()) do
+			if desc:IsA("ModuleScript") then
+				modules[#modules + 1] = safePath(desc)
 			end
 		end
+	end)
+end
+collectModules(ReplicatedStorage)
+if LocalPlayer then
+	local ps = LocalPlayer:FindFirstChildOfClass("PlayerScripts")
+	if ps then
+		collectModules(ps)
 	end
-else
-	log("  (workspace.Titans not present — probably in Lobby)")
+	if LocalPlayer.Character then
+		collectModules(LocalPlayer.Character)
+	end
+end
+table.sort(modules)
+add("Total ModuleScripts: " .. tostring(#modules))
+for _, m in ipairs(modules) do
+	add("  - " .. m)
 end
 
--- 7. Refill Stations & ProximityPrompts
-section("7. REFILL STATIONS & PROMPTS")
-local prompts = {}
-local searchRoots = {}
-if unclimbable then
-	searchRoots[#searchRoots + 1] = unclimbable
-end
-searchRoots[#searchRoots + 1] = workspace
-local seenPrompt = {}
-for _, root in ipairs(searchRoots) do
-	for _, desc in ipairs(root:GetDescendants()) do
-		if desc:IsA("ProximityPrompt") and not seenPrompt[desc] then
-			seenPrompt[desc] = true
-			local txt = (desc.ActionText or "") .. " " .. (desc.ObjectText or "") .. " " .. safePath(desc)
-			if txt:lower():find("reload") or txt:lower():find("refill") or txt:lower():find("gas") or txt:lower():find("blade") or txt:lower():find("supply") then
-				prompts[#prompts + 1] = desc
-			end
+-- ======================================================================
+-- 5. LOCALPLAYER ATTRIBUTES, DATA FOLDERS & VALUES
+-- ======================================================================
+section("5. LOCALPLAYER ATTRIBUTES & DATA")
+if LocalPlayer then
+	local attrs = LocalPlayer:GetAttributes()
+	local keys = {}
+	for k in pairs(attrs) do
+		keys[#keys + 1] = k
+	end
+	table.sort(keys)
+	add("LocalPlayer Attributes (" .. tostring(#keys) .. "):")
+	for _, k in ipairs(keys) do
+		add(string.format("  - %-24s = %s", tostring(k), tostring(attrs[k])))
+	end
+	add("")
+	add("LocalPlayer Children Tree (excluding PlayerGui/PlayerScripts):")
+	for _, child in ipairs(LocalPlayer:GetChildren()) do
+		if child.Name ~= "PlayerGui" and child.Name ~= "PlayerScripts" and child.Name ~= "Backpack" then
+			dumpTree(child, 4, 60, false)
 		end
 	end
+	local bp = LocalPlayer:FindFirstChild("Backpack")
+	if bp then
+		add("")
+		dumpTree(bp, 2, 40, true)
+	end
 end
-log("Matching refill prompts found: " .. tostring(#prompts))
-for i = 1, math.min(#prompts, 10) do
+
+-- ======================================================================
+-- 6. WORKSPACE TOP-LEVEL & INTERACTABLES (NPCs, PROMPTS, CLICKDETECTORS)
+-- ======================================================================
+section("6. WORKSPACE TOP-LEVEL CHILDREN")
+local wsChildren = workspace:GetChildren()
+table.sort(wsChildren, function(a, b)
+	return a.Name < b.Name
+end)
+for _, c in ipairs(wsChildren) do
+	local n = 0
+	pcall(function()
+		n = #c:GetChildren()
+	end)
+	add(string.format("  - %-30s [%-16s] children=%d%s", c.Name, c.ClassName, n, formatAttrs(c)))
+end
+
+section("7. ALL PROXIMITYPROMPTS & CLICKDETECTORS IN WORKSPACE")
+local prompts, clicks = {}, {}
+pcall(function()
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if desc:IsA("ProximityPrompt") then
+			prompts[#prompts + 1] = desc
+		elseif desc:IsA("ClickDetector") then
+			clicks[#clicks + 1] = desc
+		end
+	end
+end)
+table.sort(prompts, function(a, b)
+	return safePath(a) < safePath(b)
+end)
+table.sort(clicks, function(a, b)
+	return safePath(a) < safePath(b)
+end)
+add("ProximityPrompts (" .. tostring(#prompts) .. "):")
+for i = 1, math.min(#prompts, 120) do
 	local p = prompts[i]
-	log(string.format(
-		"  - %s | Action='%s' | Object='%s' | MaxDist=%s | Enabled=%s",
+	local posStr = ""
+	if p.Parent and p.Parent:IsA("BasePart") then
+		local pos = p.Parent.Position
+		posStr = string.format(" Pos=(%.0f,%.0f,%.0f)", pos.X, pos.Y, pos.Z)
+	end
+	add(string.format(
+		"  - %s | Action='%s' | Obj='%s' | Dist=%s | Enabled=%s%s",
 		safePath(p),
 		tostring(p.ActionText),
 		tostring(p.ObjectText),
 		tostring(p.MaxActivationDistance),
-		tostring(p.Enabled)
+		tostring(p.Enabled),
+		posStr
 	))
 end
+add("ClickDetectors (" .. tostring(#clicks) .. "):")
+for i = 1, math.min(#clicks, 80) do
+	local c = clicks[i]
+	add(string.format("  - %s | MaxDist=%s", safePath(c), tostring(c.MaxActivationDistance)))
+end
 
--- 8. Character Blade / Rig / Attribute Inspection
-section("8. CHARACTER RIG, BLADES & ATTRIBUTES")
-local char = LocalPlayer and LocalPlayer.Character
-if char then
-	log("Character: " .. safePath(char))
-	local rig = char:FindFirstChild("Rig_" .. LocalPlayer.Name) or char:FindFirstChild("Rig")
-	log("Rig child: " .. safePath(rig))
-	local bladeCount = 0
-	for _, desc in ipairs(char:GetDescendants()) do
-		if desc.Name:lower():find("blade") then
-			bladeCount = bladeCount + 1
-			if bladeCount <= 12 then
-				log(string.format(
-					"  - %s (%s) | Broken=%s | Transparency=%s",
-					safePath(desc),
-					desc.ClassName,
-					tostring(desc:GetAttribute("Broken")),
-					desc:IsA("BasePart") and tostring(desc.Transparency) or "n/a"
-				))
-			end
+-- ======================================================================
+-- 8. LOBBY / MAP FOLDERS & NPCS
+-- ======================================================================
+section("8. WORKSPACE INTERESTING FOLDERS (NPCs / Interactables / Map / Titans)")
+local interestingNames = {
+	"NPCs", "NPC", "Interactables", "Interactable", "Portals", "Queues", "Queue",
+	"Missions", "Raids", "Lobby", "Shop", "Spawns", "Titans", "Unclimbable", "Climbable",
+	"Characters", "Waves", "Cannon", "Supply", "Reloads", "Map",
+}
+for _, name in ipairs(interestingNames) do
+	local folder = workspace:FindFirstChild(name)
+	if folder then
+		add("")
+		dumpTree(folder, 3, 40, true)
+	end
+end
+
+-- ======================================================================
+-- 9. PLAYERGUI FULL MENU & BUTTON TREE
+-- ======================================================================
+section("9. PLAYERGUI SCREENGUIS & INTERACTIVE ELEMENTS")
+local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+if pg then
+	local guis = pg:GetChildren()
+	table.sort(guis, function(a, b)
+		return a.Name < b.Name
+	end)
+	add("Total PlayerGui children: " .. tostring(#guis))
+	for _, g in ipairs(guis) do
+		local enabled = g:IsA("LayerCollector") and tostring(g.Enabled) or "n/a"
+		add(string.format("  * %-28s [%s] Enabled=%s", g.Name, g.ClassName, enabled))
+	end
+	add("")
+	for _, g in ipairs(guis) do
+		if g:IsA("ScreenGui") and g.Name ~= "XouraHub" and g.Name ~= "Chat" and g.Name ~= "BubbleChat" and g.Name ~= "Freecam" then
+			add("--- ScreenGui: " .. g.Name .. " (Enabled=" .. tostring(g.Enabled) .. ") ---")
+			dumpTree(g, 4, 50, true)
 		end
 	end
-	log("Total blade-named descendants on character: " .. tostring(bladeCount))
 else
-	log("  (Character not spawned)")
+	add("  (PlayerGui not found)")
 end
 
-if LocalPlayer then
-	local attrs = LocalPlayer:GetAttributes()
-	local attrKeys = {}
-	for k in pairs(attrs) do
-		attrKeys[#attrKeys + 1] = k
+-- ======================================================================
+-- 10. CHARACTER RIG, BLADES & WEAPON STATE
+-- ======================================================================
+section("10. CHARACTER RIG & BLADE/SPEAR STATE")
+local char = LocalPlayer and LocalPlayer.Character
+if char then
+	add("Character: " .. safePath(char) .. formatAttrs(char))
+	local rig = char:FindFirstChild("Rig_" .. LocalPlayer.Name) or char:FindFirstChild("Rig")
+	if rig then
+		dumpTree(rig, 3, 40, false)
+	else
+		add("  (No Rig_<Name> child on character — normal in Lobby)")
 	end
-	table.sort(attrKeys)
-	log("LocalPlayer attributes (" .. tostring(#attrKeys) .. "):")
-	for _, k in ipairs(attrKeys) do
-		log(string.format("  - %s = %s", tostring(k), tostring(attrs[k])))
-	end
+else
+	add("  (Character not spawned)")
 end
 
--- 9. Xourav2 Remote Call Reference
-section("9. XOURAV2 EXPECTED REMOTE ACTIONS")
-log('  POST:FireServer("Attacks", "Slash", true)')
-log('  POST:FireServer("Hitboxes", "Register", napePart, dmgNum)')
-log('  POST:FireServer("Attacks", "Reload", stationPart)')
-log('  POST:FireServer("Spears", "S_Explode", pos, dt)')
-log('  POST:FireServer("S_Skills", "Impact", ...)')
-log('  POST:FireServer("Functions", "Retry", "Add")')
-log('  POST:FireServer("Functions", "Teleport")')
-log('  GET:InvokeServer("Blades", "Reload")')
-log('  GET:InvokeServer("Spears", "Reload")')
-log('  GET:InvokeServer("Spears", "Full_Reload", "Left" | "Right")')
-log('  GET:InvokeServer("Spears", "S_Fire", id)')
-log('  GET:InvokeServer("Functions", "Quest", "Daily " .. i, "Daily")')
-log('  GET:InvokeServer("Functions", "Teleport", "Lobby", nil)')
-
--- Save & Copy Output
+-- ======================================================================
+-- SAVE & COPY
+-- ======================================================================
 local report = table.concat(lines, "\n")
-local saved = false
+local fileName = "Xourav2_FullDump_" .. tostring(game.PlaceId) .. ".txt"
+local saved, savedLatest, copied = false, false, false
+
 if type(writefile) == "function" then
-	local ok = pcall(writefile, "Xourav2_RemoteDump.txt", report)
-	saved = ok
+	saved = pcall(writefile, fileName, report)
+	savedLatest = pcall(writefile, "Xourav2_FullDump.txt", report)
 end
-local copied = false
 if type(setclipboard) == "function" then
-	local ok = pcall(setclipboard, report)
-	copied = ok
+	copied = pcall(setclipboard, report)
 end
 
-print("")
-print("[Xourav2 Inspector] Done! Lines=" .. tostring(#lines)
-	.. " | SavedFile=" .. tostring(saved)
-	.. " | CopiedClipboard=" .. tostring(copied))
+print("============================================================")
+print("[Xourav2 Full Dump] Complete!")
+print("  Mode       : " .. modeGuess .. " (PlaceId=" .. tostring(game.PlaceId) .. ")")
+print("  Total Lines: " .. tostring(#lines) .. " (" .. tostring(#report) .. " bytes)")
+print("  Remotes    : " .. tostring(#foundRemotes) .. " | Modules: " .. tostring(#modules) .. " | Prompts: " .. tostring(#prompts))
+print("  Saved File : " .. (saved and fileName or "failed") .. " (latest=" .. tostring(savedLatest) .. ")")
+print("  Clipboard  : " .. tostring(copied))
+print("============================================================")

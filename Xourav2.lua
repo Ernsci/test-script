@@ -11318,32 +11318,21 @@ local ok4, ok5 = xpcall(function(...)
 		end
 		local function isBroken()
 			local rigParts = getRig()
+			if #rigParts > 0 then
+				for _, v in ipairs(rigParts) do
+					if v:GetAttribute("Broken") ~= true then
+						return false
+					end
+				end
+				return true
+			end
 			local charParts = getCharBladeParts()
-			local rigBlade = getRigBlade()
-			local anyIntact, anyBroken = false, false
-			local function mark(part)
-				if not part then
-					return
+			if #charParts > 0 then
+				for _, v in ipairs(charParts) do
+					if v:GetAttribute("Broken") ~= true then
+						return false
+					end
 				end
-				local broken = part:GetAttribute("Broken") == true
-					or (part:IsA("BasePart") and part.Transparency >= 1)
-				if broken then
-					anyBroken = true
-				else
-					anyIntact = true
-				end
-			end
-			mark(rigBlade)
-			for _, v in ipairs(rigParts) do
-				mark(v)
-			end
-			for _, v in ipairs(charParts) do
-				mark(v)
-			end
-			if anyIntact then
-				return false
-			end
-			if anyBroken then
 				return true
 			end
 			-- no blade parts found at all: don't false-trigger reload

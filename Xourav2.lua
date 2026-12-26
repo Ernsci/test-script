@@ -239,6 +239,7 @@ local ok4, ok5 = xpcall(function(...)
 		AutoClaimDaily = true,
 		AutoCloseDailyReward = true,
 		AutoOpenPages = true,
+		AutoHealInjuries = false,
 		AutoQuestThunder = false,
 		AutoQuestThunderR1 = false,
 		AutoQuestThunderR2 = false,
@@ -2278,6 +2279,7 @@ local ok4, ok5 = xpcall(function(...)
 			"AutoClaimDaily",
 			"AutoCloseDailyReward",
 			"AutoOpenPages",
+			"AutoHealInjuries",
 			"AutoQuestThunder",
 			"AutoQuestThunderR1",
 			"AutoQuestThunderR2",
@@ -7169,6 +7171,88 @@ local ok4, ok5 = xpcall(function(...)
 				end
 			end)
 		end)
+		do
+			local liveSec = part:PageSection({
+				Title = "Live Status & Boosts",
+				Subtitle = "Real-time route, active boosts, injuries, and combat supplies.",
+			})
+			local liveForm = liveSec:Form()
+			local function addLiveRow(title, subtitle, initial)
+				local r = liveForm:Row()
+				r:Left():TitleStack({ Title = title, Subtitle = subtitle })
+				return r:Right():Label({ Text = initial or "--" })
+			end
+			local modeLbl = addLiveRow("Route & Level", "Current Hub route, Level, and Prestige.", "--")
+			local boostsLbl = addLiveRow("Active Boosts", "Luck, XP, and Gold boost timers & multipliers.", "--")
+			local injuryLbl = addLiveRow("Injuries", "Active debuffs from LocalPlayer attributes.", "Healthy")
+			local suppliesLbl = addLiveRow("Combat Supplies", "Weapon, spare blade sets, and station refills.", "--")
+
+			local function fmtTime(sec)
+				sec = math.max(0, math.floor(tonumber(sec) or 0))
+				if sec <= 0 then
+					return nil
+				end
+				local m = math.floor(sec / 60)
+				local s = sec % 60
+				return string.format("%dm %02ds", m, s)
+			end
+
+			task.spawn(function()
+				while isAlive() do
+					pcall(function()
+						local ctx = (type(getgenv) == "function" and getgenv().XouraHubContext) or _G.XouraHubContext
+						local isLobbyNow = (ctx and ctx.IsLobby == true)
+							or game.PlaceId == 14916516914
+							or game.PlaceId == 13379208636
+						local lv = LocalPlayer:GetAttribute("Level")
+						local pr = LocalPlayer:GetAttribute("Prestige")
+						modeLbl.Text = string.format(
+							"%s • Lv %s • P%s",
+							isLobbyNow and "Lobby" or "Match",
+							tostring(lv or "?"),
+							tostring(pr or "?")
+						)
+
+						local boosts = LocalPlayer:FindFirstChild("Boosts")
+						if boosts then
+							local parts = {}
+							for _, bName in ipairs({ "Luck", "XP", "Gold" }) do
+								local iv = boosts:FindFirstChild(bName)
+								if iv and iv:IsA("ValueBase") then
+									local rem = fmtTime(iv.Value)
+									local mult = iv:GetAttribute("Multiplier")
+									if rem then
+										parts[#parts + 1] = string.format("%s %s (%.2fx)", bName, rem, tonumber(mult) or 1)
+									end
+								end
+							end
+							boostsLbl.Text = (#parts > 0) and table.concat(parts, " • ") or "None active"
+						else
+							boostsLbl.Text = isLobbyNow and "None active" or "Lobby only"
+						end
+
+						local inj = tostring(LocalPlayer:GetAttribute("Injuries") or ""):gsub("^%s+", ""):gsub("%s+$", "")
+						injuryLbl.Text = (inj ~= "") and inj or "Healthy"
+
+						if isLobbyNow then
+							suppliesLbl.Text = "In Lobby"
+						else
+							local wep = tostring(LocalPlayer:GetAttribute("Weapon") or "Blades")
+							local spare, maxSpare = nil, nil
+							if FarmModule and FarmModule.BladeSpare then
+								spare, maxSpare = FarmModule.BladeSpare()
+							end
+							local refNow = LocalPlayer:GetAttribute("Refills")
+							local refMax = LocalPlayer:GetAttribute("Max_Refills")
+							local spareStr = spare and (maxSpare and (spare .. "/" .. maxSpare) or tostring(spare)) or "?"
+							local refStr = refNow and (refMax and (refNow .. "/" .. refMax) or tostring(refNow)) or "?"
+							suppliesLbl.Text = string.format("%s • Spare %s • Refills %s", wep, spareStr, refStr)
+						end
+					end)
+					task.wait(1)
+				end
+			end)
+		end
 		local set =
 			part:PageSection({ Title = "📊 Account Overview", Subtitle = "Read from your data. N/A = not found." })
 		local map = set:Form()
@@ -13042,9 +13126,61 @@ local ok4, ok5 = xpcall(function(...)
 					end)
 				end
 			end
+			local function findLeaveButton()
+				local ui = PlayerGui and PlayerGui:FindFirstChild("Interface")
+				if not ui then return nil end
+				local okP, p = pcall(function()
+					local btns = ui.Rewards.Main.Info.Main.Buttons
+					return btns:FindFirstChild("Leave") or btns:FindFirstChild("Lobby") or btns:FindFirstChild("Return")
+				end)
+				if okP and p then return p end
+				local rewards = ui:FindFirstChild("Rewards", true)
+				if rewards then
+					for _, d in ipairs(rewards:GetDescendants()) do
+						if d:IsA("GuiButton") then
+							local n = string.lower(d.Name)
+							local t = ""
+							pcall(function() t = string.lower(d.Text or "") end)
+							if n == "leave" or n == "lobby" or n == "return" or t == "leave" or t == "lobby" or t:find("return to lobby", 1, true) then
+								return d
+							end
+						end
+					end
+				end
+				return nil
+			end
+			local function doLeave()
+				local cd = tonumber(Settings.RetryCooldown) or 3.0
+				if (os.clock() - lastRetry) < cd then return end
+				lastRetry = os.clock()
+				local btn = findLeaveButton()
+				if btn then
+					clickGui(btn)
+					apply("Leave clicked — returning to lobby")
+				else
+					apply("Teleporting to lobby...")
+				end
+				pcall(function()
+					local RS = game:GetService("ReplicatedStorage")
+					local rem = RS:FindFirstChild("Assets")
+					rem = rem and rem:FindFirstChild("Remotes")
+					local g = rem and rem:FindFirstChild("GET")
+					local p = rem and rem:FindFirstChild("POST")
+					if g then
+						Hub.Net.Invoke(g, "Functions", "Teleport", "Lobby", nil)
+					elseif p then
+						Hub.Net.Fire(p, "Functions", "Teleport")
+					end
+				end)
+			end
 			while isAlive() do
 				task.wait(0.25)
-				if not Settings.AutoRetry then
+				local wantRetry = Settings.AutoRetry == true
+				local wantLeave = Settings.AutoLeave == true
+				local wantLeaveAfter = Settings.AutoLeaveWhenRetryComplete == true
+				local retryLimit = tonumber(Settings.RetryLimit) or 0
+				local retryDone = tonumber(Settings.RetryDone) or 0
+				if not (wantRetry or wantLeave or wantLeaveAfter) then
 					pendingRetryAt = nil
 					lastRewardsVisible = false
 					apply("Off")
@@ -13059,12 +13195,25 @@ local ok4, ok5 = xpcall(function(...)
 					end
 					if visible and pendingRetryAt and os.clock() >= pendingRetryAt then
 						pendingRetryAt = nil
-						doRetry()
+						if wantLeave then
+							doLeave()
+						elseif wantLeaveAfter and retryLimit > 0 and retryDone >= retryLimit then
+							Settings.RetryDone = 0
+							scheduleRefresh()
+							FarmModule.RefreshRetry()
+							doLeave()
+						elseif wantRetry then
+							doRetry()
+						else
+							apply("Auto Leave After X Matches needs Auto Retry")
+						end
 					end
 					if not visible then
 						pendingRetryAt = nil
-						if (tonumber(Settings.RetryDone) or 0) > 0 then
-							apply("Waiting for rewards... (" .. tostring(Settings.RetryDone) .. ")")
+						if wantLeave then
+							apply("Waiting for rewards (Auto Leave)...")
+						elseif retryDone > 0 then
+							apply("Waiting for rewards... (" .. tostring(retryDone) .. ")")
 						else
 							apply("Waiting for rewards...")
 						end
@@ -15096,6 +15245,108 @@ local ok4, ok5 = xpcall(function(...)
 	local lobbySection = MacUI.Components.Section(Window, { Title = "Lobby", Disclosure = false })
 	task.wait()
 	local lobbyTab = lobbySection:Tab({ Title = "Lobby", Icon = handler12("cubeFill", "shippingboxFill", "cube") })
+	do
+		local injSec = lobbyTab:PageSection({
+			Title = "Auto Heal Injuries",
+			Subtitle = "Automatically heals active injuries in Lobby before starting your next match.",
+		})
+		local injForm = injSec:Form()
+		local injRowStatus = injForm:Row()
+		injRowStatus:Left():TitleStack({ Title = "Injury Status", Subtitle = "Live injuries on your character." })
+		local injStatusLbl = injRowStatus:Right():Label({ Text = "Healthy" })
+
+		local function getActiveInjuries()
+			local raw = tostring(LocalPlayer:GetAttribute("Injuries") or "")
+			raw = raw:gsub("^%s+", ""):gsub("%s+$", "")
+			return raw
+		end
+
+		local function triggerHealInjuries()
+			local healed = false
+			-- 1. Try Injuries UI module directly
+			pcall(function()
+				local rs = game:GetService("ReplicatedStorage")
+				local mods = rs:FindFirstChild("Modules")
+				local uiMods = mods and mods:FindFirstChild("User Interface")
+				local injMod = uiMods and uiMods:FindFirstChild("Injuries")
+				if injMod and injMod:IsA("ModuleScript") then
+					local ok, m = pcall(require, injMod)
+					if ok and type(m) == "table" and type(m.Heal) == "function" then
+						pcall(m.Heal, m)
+						healed = true
+					end
+				end
+			end)
+			-- 2. Try GET remote ("Functions", "Heal")
+			pcall(function()
+				local rs = game:GetService("ReplicatedStorage")
+				local assets = rs:FindFirstChild("Assets")
+				local rems = assets and assets:FindFirstChild("Remotes")
+				local getRem = rems and rems:FindFirstChild("GET")
+				if getRem and getRem:IsA("RemoteFunction") then
+					getRem:InvokeServer("Functions", "Heal")
+					healed = true
+				end
+			end)
+			return healed
+		end
+
+		local injRowToggle = injForm:Row()
+		injRowToggle:Left():TitleStack({
+			Title = "Auto Heal Injuries",
+			Subtitle = "Heals automatically whenever you are in Lobby with an injury.",
+		})
+		Widgets.Link(
+			injRowToggle:Right():Toggle({
+				Value = Settings.AutoHealInjuries == true,
+				ValueChanged = function(key, val)
+					Settings.AutoHealInjuries = val and true or false
+					scheduleRefresh()
+				end,
+			}),
+			Settings,
+			"AutoHealInjuries"
+		)
+
+		local injRowBtn = injForm:Row()
+		injRowBtn:Left():TitleStack({ Title = "Heal Now", Subtitle = "Trigger injury heal immediately in Lobby." })
+		injRowBtn:Right():Button({
+			Label = "Heal",
+			Pushed = function()
+				if FarmModule.CanUseHere and FarmModule.CanUseHere() then
+					pcall(function() injStatusLbl.Text = "Lobby only" end)
+					return
+				end
+				if getActiveInjuries() == "" then
+					pcall(function() injStatusLbl.Text = "Already Healthy" end)
+					return
+				end
+				pcall(function() injStatusLbl.Text = "Healing..." end)
+				triggerHealInjuries()
+			end,
+		})
+
+		task.spawn(function()
+			local lastHeal = 0
+			while isAlive() do
+				task.wait(1.5)
+				local inj = getActiveInjuries()
+				local inMatch = FarmModule.CanUseHere and FarmModule.CanUseHere()
+				if inj == "" then
+					pcall(function() injStatusLbl.Text = "Healthy" end)
+				elseif inMatch then
+					pcall(function() injStatusLbl.Text = inj .. " (heal in Lobby)" end)
+				else
+					pcall(function() injStatusLbl.Text = inj end)
+					if Settings.AutoHealInjuries and os.clock() - lastHeal >= 4 then
+						lastHeal = os.clock()
+						pcall(function() injStatusLbl.Text = "Healing: " .. inj end)
+						triggerHealInjuries()
+					end
+				end
+			end
+		end)
+	end
 	do
 		local part = lobbyTab:PageSection({
 			Title = "Auto Claim",

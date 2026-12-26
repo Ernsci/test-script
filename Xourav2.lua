@@ -8708,7 +8708,7 @@ local ok4, ok5 = xpcall(function(...)
 		FarmModule.RefillRehookEvery = 2.5 -- seconds; release and press the hooks again, like a player re-hooking
 		FarmModule.RefillHooks = false -- true while the refill owns the hooks (stops the farm watchdogs from releasing them)
 		function FarmModule.HoverRefill(opts)
-			local RunService = game:GetService("RunService")
+			-- free.luau-style refill: simple fly above station, noclip, no ODM hook press
 			local log = opts.log or function() end
 			local char = LocalPlayer.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -8717,173 +8717,47 @@ local ok4, ok5 = xpcall(function(...)
 				return false
 			end
 			local station = opts.stationPos
-			-- lowest point = inside the prompt's own activation distance (read from the prompt; 10 if unreadable)
-			local floorH = math.max(4, (tonumber(opts.maxAct) or 10) * 0.7)
-			local startH = math.max(floorH, tonumber(FarmModule.RefillStartHeight) or 500, tonumber(Settings.FlyHeight) or 0)
-			local descend = math.max(5, tonumber(FarmModule.RefillDescendSpeed) or 40)
-			local gap = math.max(0.05, tonumber(FarmModule.RefillFireGap) or 0.1)
-			local floorHold = math.max(0, tonumber(FarmModule.RefillFloorHold) or 2)
-			local speed = math.max(100, tonumber(FarmModule.RefillFlySpeed) or tonumber(Settings.FlySpeed) or 600)
-			local accel = math.max(200, tonumber(FarmModule.RefillFlyAccel) or 1500)
-			-- ---- flight controller: constant-acceleration flight, velocity always matches the real displacement, small hover drift ----
-			local goal, vNow, conn = nil, 0, nil
-			local flightStart = os.clock()
-			local function stopFlight()
-				if conn then
-					conn:Disconnect()
-					conn = nil
+			local targetPos = station + Vector3.new(0, 10, 0)
+			local lastFire = 0
+			local started = os.clock()
+			while isAlive() do
+				if opts.isDone() then
+					pcall(function() hrp.AssemblyLinearVelocity = Vector3.zero end)
+					return true
 				end
-			end
-			local function startFlight()
-				stopFlight()
-				vNow = 0
-				conn = RunService.Heartbeat:Connect(function(dt)
-					local c = LocalPlayer.Character
-					local r = c and c:FindFirstChild("HumanoidRootPart")
-					if not r or not goal then
-						return
-					end
-					dt = math.clamp(dt, 0.001, 0.1)
-					local t = os.clock() - flightStart
-					local target = goal + Vector3.new(math.sin(t * 1.1) * 1.2, math.sin(t * 1.7) * 0.6, math.cos(t * 0.9) * 1.2)
-					local cur = r.Position
-					local d = target - cur
-					local dist = d.Magnitude
-					if dist < 0.02 then
-						vNow = 0
-						return
-					end
-					local want = math.min(speed, math.sqrt(2 * accel * dist))
-					vNow = vNow + math.clamp(want - vNow, -accel * dt, accel * dt)
-					local stepLen = math.min(vNow * dt, dist)
-					vNow = math.min(vNow, dist / dt)
-					local dir = d / dist
-					pcall(function()
-						r.CFrame = CFrame.new(cur + dir * stepLen) * (r.CFrame - r.CFrame.Position)
-						r.AssemblyLinearVelocity = dir * (stepLen / dt)
-					end)
-				end)
-			end
-			local function legTime(a, b)
-				return (a - b).Magnitude / speed + 2.5
-			end
-			local function flyTo(p, timeout)
-				goal = p
-				local t0 = os.clock()
-				while os.clock() - t0 < timeout and isAlive() do
-					local c = LocalPlayer.Character
-					local r = c and c:FindFirstChild("HumanoidRootPart")
-					if not r or hum.Health <= 0 then
-						return false
-					end
-					if (r.Position - p).Magnitude <= 3 then
-						return true
-					end
-					task.wait(0.03)
-				end
-				return false
-			end
-			-- ---- ODM hooks: the script's own HookPress / HookRelease (Q + E, camera aimed at the point) ----
-			local hooksOn, lastHook = false, 0
-			local function hookDown(aimAt)
-				if not FarmModule.RefillUseHooks or not FarmModule.HookPress then
-					return
-				end
-				FarmModule.RefillHooks = true
-				pcall(FarmModule.HookPress, aimAt)
-				hooksOn = true
-				lastHook = os.clock()
-			end
-			local function hookUp()
-				if FarmModule.HookRelease then
-					pcall(FarmModule.HookRelease)
-				end
-				hooksOn = false
-			end
-			local function hookCycle(aimAt)
-				if not hooksOn or os.clock() - lastHook < (FarmModule.RefillRehookEvery or 2.5) then
-					return
-				end
-				hookUp()
-				task.wait(0.12)
-				hookDown(aimAt)
-			end
-			-- ---- the refill itself ----
-			local fires, loggedErr = 0, false
-			local function heightNow()
-				local r = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-				return r and (r.Position.Y - station.Y) or 0
-			end
-			local function body()
-				startFlight()
-				hookDown(station)
-				local top = station + Vector3.new(0, startH, 0)
-				-- rise first so the approach stays above everything, then glide over the station
-				local cur = hrp.Position
-				local rise = Vector3.new(cur.X, math.max(cur.Y, top.Y), cur.Z)
-				if rise.Y - cur.Y > 3 then
-					flyTo(rise, legTime(cur, rise))
-				end
-				local here = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-				if not here then
+				char = LocalPlayer.Character
+				hrp = char and char:FindFirstChild("HumanoidRootPart")
+				hum = char and char:FindFirstChildOfClass("Humanoid")
+				if not (hrp and hum and hum.Health > 0) then
+					pcall(function() if hrp then hrp.AssemblyLinearVelocity = Vector3.zero end end)
 					return false
 				end
-				if not flyTo(top, legTime(here.Position, top)) then
-					log(("hover refill: did not reach %.0f studs above the station in time, firing from where I am"):format(startH))
+				for _, part in ipairs(char:GetDescendants()) do
+					if part:IsA("BasePart") then
+						part.CanCollide = false
+					end
 				end
-				-- fire every gap; while it keeps failing, glide down at descend studs/s until the lowest point, hold there, then give up
-				local descStart, floorAt = os.clock(), nil
-				while isAlive() do
-					if hum.Health <= 0 or not hrp.Parent then
-						return false
-					end
-					local h = math.max(floorH, startH - descend * (os.clock() - descStart))
-					goal = station + Vector3.new(0, h, 0)
-					if h <= floorH then
-						floorAt = floorAt or os.clock()
-						if os.clock() - floorAt > floorHold then
-							log(("hover refill: nothing even at %.0f studs above the station after %d fires, giving up"):format(h, fires))
-							return false
-						end
-					end
-					hookCycle(station)
-					fires = fires + 1
-					local ok, e = pcall(function()
-						opts.remote:FireServer(table.unpack(opts.args))
+				local toTarget = targetPos - hrp.Position
+				local dis = toTarget.Magnitude
+				local dir = dis > 0.01 and (toTarget / dis) or Vector3.zero
+				local speed = math.clamp(dis * 10, 0, 900)
+				pcall(function()
+					hrp.AssemblyLinearVelocity = dir * speed
+				end)
+				if (os.clock() - lastFire) >= 4 then
+					lastFire = os.clock()
+					pcall(function()
+						opts.remote:InvokeServer(table.unpack(opts.args))
 					end)
-					if not ok and not loggedErr then
-						loggedErr = true
-						log("hover refill: fire error: " .. tostring(e))
-					end
-					task.wait(gap)
-					if opts.isDone() then
-						log(("hover refill ok | height=%.0f fires=%d"):format(heightNow(), fires))
-						return true
-					end
+					log(("free-style refill: reload fired (dist=%.1f)"):format(dis))
 				end
-				return false
-			end
-			local ok, res = pcall(body)
-			-- no flight home: stop here and let the farm fly back to its target at its own speed
-			stopFlight()
-			pcall(function()
-				local r3 = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-				if r3 then
-					r3.AssemblyLinearVelocity = Vector3.zero
+				if (os.clock() - started) > 25 then
+					log("free-style refill: timeout")
+					return false
 				end
-			end)
-			hookUp()
-			FarmModule.RefillHooks = false
-			local blades = FarmModule.Blades
-			if blades then
-				blades.HookState = nil
-				blades.HookTarget = nil
+				task.wait(0.1)
 			end
-			if not ok then
-				log("hover refill error: " .. tostring(res))
-				return false
-			end
-			return res == true
+			return false
 		end
 		local cfg
 		cfg = UserInputService.InputBegan:Connect(function(key2, key3)

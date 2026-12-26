@@ -5026,9 +5026,13 @@ local ok4, ok5 = xpcall(function(...)
 				data3 = UDim2.fromOffset(math.clamp(obj.X - 30, 320, 850), math.clamp(obj.Y - 30, 240, 530))
 			end
 		end)
+		local hubCtx = (type(getgenv) == "function" and getgenv().XouraHubContext) or _G.XouraHubContext
+		local isLobbySubtitle = (hubCtx and hubCtx.IsLobby == true)
+			or game.PlaceId == 14916516914
+			or game.PlaceId == 13379208636
 		Window = UI:Window({
 			Title = "Xoura Hub",
-			Subtitle = "Attack on Titan Revolution",
+			Subtitle = "Attack on Titan Revolution • " .. (isLobbySubtitle and "Lobby" or "Match"),
 			Size = data3,
 			Resizable = true,
 			Draggable = true,
@@ -8041,7 +8045,7 @@ local ok4, ok5 = xpcall(function(...)
 				end
 			end
 			game:GetService("RunService").Stepped:Connect(function()
-				if Settings.NoClip then
+				if Settings.NoClip and FarmModule.CanUseHere and FarmModule.CanUseHere() then
 					applyNoClip()
 				elseif next(noclipBackup) ~= nil then
 					restoreNoClip()
@@ -8741,7 +8745,11 @@ local ok4, ok5 = xpcall(function(...)
 	end
 	FarmModule.Debug = false
 	function FarmModule.CanUseHere()
-		return not InLobby and game.PlaceId ~= 14916516914
+		local ctx = (type(getgenv) == "function" and getgenv().XouraHubContext) or _G.XouraHubContext
+		if ctx and ctx.IsLobby == true then
+			return false
+		end
+		return not InLobby and game.PlaceId ~= 14916516914 and game.PlaceId ~= 13379208636
 	end
 	do
 		local UserInputService = game:GetService("UserInputService")
@@ -10552,7 +10560,9 @@ local ok4, ok5 = xpcall(function(...)
 						BladeState.HookState = nil
 						BladeState.HookTarget = nil
 					end
-					if FarmModule.MapBlocked and (Settings.AutoFarm or Settings.AutoFarmThunder) then
+					if not FarmModule.CanUseHere() then
+						BladeState.Status = "Lobby Mode (disabled)"
+					elseif FarmModule.MapBlocked and (Settings.AutoFarm or Settings.AutoFarmThunder) then
 						BladeState.Status = FarmModule.MapStatus
 					elseif Settings.AutoFarm or Settings.AutoFarmThunder then
 						BladeState.Status = "Paused"

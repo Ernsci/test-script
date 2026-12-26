@@ -1,13 +1,14 @@
--- Xourav2 Full Lobby & Match Deep Dumper
--- Dumps every Remote, ReplicatedStorage tree, Workspace/NPC/Prompt tree,
--- PlayerGui menus/buttons, LocalPlayer data/attributes, and ModuleScript paths
--- for building Xoura Hub features (Lobby, Missions, Raids, Spins, Shop, Quests, Farm).
+-- Xourav2 Complete Everything Dumper (Paths, Remotes, Modules & Exported Functions, UI, Workspace, Data)
+-- Designed to run in Lobby or Match/Raid without freezing or crashing.
+-- Writes full untruncated files via writefile and copies summary/full dump to clipboard.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local StarterGui = game:GetService("StarterGui")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Lighting = game:GetService("Lighting")
+local Teams = game:GetService("Teams")
 local LocalPlayer = Players.LocalPlayer
 
 local lines = {}
@@ -38,7 +39,11 @@ local function formatValue(inst)
 			return inst.Value
 		end)
 		if ok then
-			return " = " .. tostring(v)
+			local s = tostring(v):gsub("%s+", " ")
+			if #s > 80 then
+				s = s:sub(1, 80) .. "..."
+			end
+			return " = " .. s
 		end
 	end
 	return ""
@@ -60,126 +65,184 @@ local function formatAttrs(inst)
 	end
 	table.sort(keys)
 	local parts = {}
-	for i = 1, math.min(#keys, 8) do
-		local k = keys[i]
+	for _, k in ipairs(keys) do
 		parts[#parts + 1] = tostring(k) .. "=" .. tostring(attrs[k])
-	end
-	if #keys > 8 then
-		parts[#parts + 1] = ("...+%d"):format(#keys - 8)
 	end
 	return " {" .. table.concat(parts, ", ") .. "}"
 end
 
--- Depth-bounded tree printer with noise suppression for massive geometry folders
-local SKIP_CHILDREN_CLASSES = {
+local function formatUiExtra(inst)
+	if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
+		local txt = tostring(inst.Text or ""):gsub("%s+", " ")
+		if #txt > 60 then
+			txt = txt:sub(1, 60) .. "..."
+		end
+		return string.format(' Vis=%s Text="%s"', tostring(inst.Visible), txt)
+	elseif inst:IsA("ImageButton") or inst:IsA("ImageLabel") then
+		return string.format(" Vis=%s Img=%s", tostring(inst.Visible), tostring(inst.Image))
+	elseif inst:IsA("ProximityPrompt") then
+		return string.format(
+			' Action="%s" Obj="%s" Dist=%s Enabled=%s',
+			tostring(inst.ActionText),
+			tostring(inst.ObjectText),
+			tostring(inst.MaxActivationDistance),
+			tostring(inst.Enabled)
+		)
+	elseif inst:IsA("ClickDetector") then
+		return string.format(" MaxDist=%s", tostring(inst.MaxActivationDistance))
+	elseif inst:IsA("LayerCollector") then
+		return string.format(" Enabled=%s", tostring(inst.Enabled))
+	end
+	return ""
+end
+
+-- Helper to dump ALL full paths of a service/root (no depth limit)
+local PURE_DECO = {
+	Part = true,
 	MeshPart = true,
+	WedgePart = true,
+	CornerWedgePart = true,
 	UnionOperation = true,
 	SpecialMesh = true,
 	Texture = true,
 	Decal = true,
+	SurfaceAppearance = true,
+	PointLight = true,
+	SpotLight = true,
+	SurfaceLight = true,
 	ParticleEmitter = true,
+	Beam = true,
+	Trail = true,
+	Weld = true,
+	WeldConstraint = true,
+	Motor6D = true,
+	Attachment = true,
 	Sound = true,
-	Animation = true,
 }
 
-local function dumpTree(root, maxDepth, maxChildrenPerNode, skipGeometry)
-	maxDepth = maxDepth or 4
-	maxChildrenPerNode = maxChildrenPerNode or 60
-	local totalNodes = 0
-	local maxNodes = 2500
-
-	local function walk(inst, depth, prefix)
-		if totalNodes >= maxNodes then
-			return
+local function hasInterestingChild(inst)
+	for _, c in ipairs(inst:GetChildren()) do
+		if not PURE_DECO[c.ClassName] then
+			return true
 		end
-		local ok, children = pcall(function()
-			return inst:GetChildren()
-		end)
-		if not ok or not children or #children == 0 then
-			return
+	end
+	return false
+end
+
+local function dumpAllPaths(root, skipPureDeco, maxLines)
+	maxLines = maxLines or 6000
+	local count = 0
+	local skippedDeco = 0
+	local all = {}
+	pcall(function()
+		all = root:GetDescendants()
+	end)
+	for _, inst in ipairs(all) do
+		local skip = false
+		if skipPureDeco and PURE_DECO[inst.ClassName] then
+			local hasAttr = formatAttrs(inst) ~= ""
+			if not hasAttr and not hasInterestingChild(inst) then
+				skip = true
+				skippedDeco = skippedDeco + 1
+			end
 		end
-		table.sort(children, function(a, b)
-			if a.ClassName ~= b.ClassName then
-				return a.ClassName < b.ClassName
-			end
-			return a.Name < b.Name
-		end)
-
-		local shown = 0
-		for idx, child in ipairs(children) do
-			if totalNodes >= maxNodes then
-				add(prefix .. "... (node cap reached)")
-				return
-			end
-			if shown >= maxChildrenPerNode then
-				add(prefix .. ("... (+%d more children)"):format(#children - shown))
-				return
-			end
-
-			local isNoise = skipGeometry and SKIP_CHILDREN_CLASSES[child.ClassName]
-				and not child:FindFirstChildOfClass("ProximityPrompt")
-				and not child:FindFirstChildOfClass("ClickDetector")
-			if not isNoise then
-				shown = shown + 1
-				totalNodes = totalNodes + 1
-				local subCount = 0
-				pcall(function()
-					subCount = #child:GetChildren()
-				end)
-				local extra = ""
-				if child:IsA("TextLabel") or child:IsA("TextButton") or child:IsA("TextBox") then
-					local txt = tostring(child.Text or ""):gsub("%s+", " ")
-					if #txt > 40 then
-						txt = txt:sub(1, 40) .. "..."
-					end
-					if txt ~= "" then
-						extra = ' Text="' .. txt .. '"'
-					end
-				elseif child:IsA("ProximityPrompt") then
-					extra = (' Action="%s" Obj="%s" Dist=%s'):format(
-						tostring(child.ActionText),
-						tostring(child.ObjectText),
-						tostring(child.MaxActivationDistance)
-					)
-				end
-				local countTag = subCount > 0 and (" (" .. tostring(subCount) .. ")") or ""
+		if not skip then
+			count = count + 1
+			if count <= maxLines then
 				add(string.format(
-					"%s%s [%s]%s%s%s%s",
-					prefix,
-					child.Name,
-					child.ClassName,
-					countTag,
-					formatValue(child),
-					extra,
-					formatAttrs(child)
+					"  %s [%s]%s%s%s",
+					safePath(inst),
+					inst.ClassName,
+					formatValue(inst),
+					formatUiExtra(inst),
+					formatAttrs(inst)
 				))
-				if depth < maxDepth and subCount > 0 and not SKIP_CHILDREN_CLASSES[child.ClassName] then
-					walk(child, depth + 1, prefix .. "  ")
-				end
 			end
 		end
 	end
+	if count > maxLines then
+		add(string.format("  ... (+%d more paths truncated at cap %d)", count - maxLines, maxLines))
+	end
+	add(string.format("  [Summary] Total=%d | Shown=%d | SkippedDecoParts=%d", #all, math.min(count, maxLines), skippedDeco))
+end
 
-	add(safePath(root) .. " [" .. root.ClassName .. "]" .. formatAttrs(root))
-	walk(root, 1, "  ")
+-- Safe table/function inspector for ModuleScripts
+local function inspectExport(val, depth, maxDepth, indent)
+	depth = depth or 0
+	maxDepth = maxDepth or 2
+	indent = indent or "    "
+	local t = type(val)
+	if t == "function" then
+		local info = ""
+		if type(debug) == "table" and type(debug.info) == "function" then
+			local ok, name, nparams, isvararg = pcall(debug.info, val, "na")
+			if ok then
+				info = string.format(" (params=%s%s)", tostring(nparams), isvararg and ", ..." or "")
+			end
+		end
+		return "function" .. info
+	elseif t ~= "table" then
+		local s = tostring(val):gsub("%s+", " ")
+		if #s > 70 then
+			s = s:sub(1, 70) .. "..."
+		end
+		return t .. " = " .. s
+	end
+
+	local keys = {}
+	for k in pairs(val) do
+		keys[#keys + 1] = k
+	end
+	table.sort(keys, function(a, b)
+		return tostring(a) < tostring(b)
+	end)
+
+	if depth >= maxDepth or #keys == 0 then
+		return string.format("table (%d keys)", #keys)
+	end
+
+	local out = { string.format("table (%d keys):", #keys) }
+	local limit = math.min(#keys, 40)
+	for i = 1, limit do
+		local k = keys[i]
+		local v = val[k]
+		if type(v) == "table" and depth + 1 < maxDepth then
+			local subKeys = {}
+			for sk in pairs(v) do
+				subKeys[#subKeys + 1] = tostring(sk)
+			end
+			table.sort(subKeys)
+			local preview = table.concat(subKeys, ", ", 1, math.min(#subKeys, 10))
+			if #subKeys > 10 then
+				preview = preview .. ", ..."
+			end
+			out[#out + 1] = string.format("%s.%s -> table(%d) [%s]", indent, tostring(k), #subKeys, preview)
+		else
+			out[#out + 1] = string.format("%s.%s -> %s", indent, tostring(k), inspectExport(v, depth + 1, maxDepth, indent .. "  "))
+		end
+	end
+	if #keys > limit then
+		out[#out + 1] = string.format("%s... (+%d more keys)", indent, #keys - limit)
+	end
+	return table.concat(out, "\n")
 end
 
 -- ======================================================================
 -- 1. GAME & ENVIRONMENT
 -- ======================================================================
 section("1. GAME & ENVIRONMENT")
+local modeGuess = workspace:FindFirstChild("Titans") and "MATCH / RAID" or "LOBBY"
 add("PlaceId   : " .. tostring(game.PlaceId))
 add("GameId    : " .. tostring(game.GameId))
 add("JobId     : " .. tostring(game.JobId))
 add("Player    : " .. (LocalPlayer and (LocalPlayer.Name .. " (" .. tostring(LocalPlayer.UserId) .. ")") or "nil"))
-add("Timestamp : " .. os.date("%Y-%m-%d %H:%M:%S"))
-local modeGuess = workspace:FindFirstChild("Titans") and "MATCH / RAID" or "LOBBY"
 add("ModeGuess : " .. modeGuess)
+add("Timestamp : " .. os.date("%Y-%m-%d %H:%M:%S"))
 
 -- ======================================================================
--- 2. ALL REMOTES & BINDABLES ACROSS THE ENTIRE GAME
+-- 2. ALL REMOTES & BINDABLES ACROSS EVERY SERVICE IN GAME
 -- ======================================================================
-section("2. ALL REMOTES & BINDABLES (ALL SERVICES)")
+section("2. ALL REMOTES & BINDABLES (EVERY SERVICE)")
 local remoteClasses = {
 	RemoteEvent = true,
 	RemoteFunction = true,
@@ -187,17 +250,9 @@ local remoteClasses = {
 	BindableEvent = true,
 	BindableFunction = true,
 }
-local servicesToScan = {
-	ReplicatedStorage,
-	workspace,
-	Players,
-	StarterGui,
-	StarterPlayer,
-	Lighting,
-}
 local foundRemotes = {}
 local seenRemote = {}
-for _, svc in ipairs(servicesToScan) do
+for _, svc in ipairs(game:GetChildren()) do
 	pcall(function()
 		for _, desc in ipairs(svc:GetDescendants()) do
 			if remoteClasses[desc.ClassName] and not seenRemote[desc] then
@@ -216,45 +271,73 @@ for _, r in ipairs(foundRemotes) do
 end
 
 -- ======================================================================
--- 3. FULL REPLICATEDSTORAGE TREE
+-- 3. ALL MODULESCRIPTS & EXPORTED FUNCTIONS / TABLES (ReplicatedStorage)
 -- ======================================================================
-section("3. REPLICATEDSTORAGE TREE (depth 4)")
-dumpTree(ReplicatedStorage, 4, 80, true)
+section("3. ALL REPLICATEDSTORAGE MODULESCRIPTS (EXPORTS & FUNCTIONS)")
+local rsModules = {}
+pcall(function()
+	for _, desc in ipairs(ReplicatedStorage:GetDescendants()) do
+		if desc:IsA("ModuleScript") then
+			rsModules[#rsModules + 1] = desc
+		end
+	end
+end)
+table.sort(rsModules, function(a, b)
+	return safePath(a) < safePath(b)
+end)
+add("Total ReplicatedStorage ModuleScripts: " .. tostring(#rsModules))
 
--- ======================================================================
--- 4. ALL MODULESCRIPTS (ReplicatedStorage & LocalPlayer)
--- ======================================================================
-section("4. ALL MODULESCRIPTS")
-local modules = {}
-local function collectModules(root)
+local modLines = {}
+modLines[#modLines + 1] = "=== REPLICATEDSTORAGE MODULESCRIPT EXPORTS (" .. tostring(#rsModules) .. ") ==="
+for _, mod in ipairs(rsModules) do
+	local p = safePath(mod)
+	add("")
+	add("MODULE: " .. p)
+	modLines[#modLines + 1] = ""
+	modLines[#modLines + 1] = "MODULE: " .. p
+	local ok, res = pcall(require, mod)
+	if ok then
+		local desc = inspectExport(res, 0, 2, "    ")
+		add("  EXPORTS: " .. desc)
+		modLines[#modLines + 1] = "  EXPORTS: " .. desc
+	else
+		local errStr = tostring(res):gsub("%s+", " ")
+		add("  REQUIRE_ERR: " .. errStr)
+		modLines[#modLines + 1] = "  REQUIRE_ERR: " .. errStr
+	end
+end
+
+-- Also list client-side ModuleScripts / LocalScripts (paths only — don't require client bootstrappers)
+section("4. ALL SCRIPTS & MODULES IN PLAYERSCRIPTS / STARTERPLAYER / CHARACTER")
+local clientScripts = {}
+local function collectScripts(root)
+	if not root then
+		return
+	end
 	pcall(function()
 		for _, desc in ipairs(root:GetDescendants()) do
-			if desc:IsA("ModuleScript") then
-				modules[#modules + 1] = safePath(desc)
+			if desc:IsA("LuaSourceContainer") then
+				clientScripts[#clientScripts + 1] = string.format("  [%-12s] %s", desc.ClassName, safePath(desc))
 			end
 		end
 	end)
 end
-collectModules(ReplicatedStorage)
 if LocalPlayer then
-	local ps = LocalPlayer:FindFirstChildOfClass("PlayerScripts")
-	if ps then
-		collectModules(ps)
-	end
-	if LocalPlayer.Character then
-		collectModules(LocalPlayer.Character)
-	end
+	collectScripts(LocalPlayer:FindFirstChildOfClass("PlayerScripts"))
+	collectScripts(LocalPlayer.Character)
 end
-table.sort(modules)
-add("Total ModuleScripts: " .. tostring(#modules))
-for _, m in ipairs(modules) do
-	add("  - " .. m)
+collectScripts(StarterPlayer)
+collectScripts(ReplicatedFirst)
+table.sort(clientScripts)
+add("Total client/starter scripts: " .. tostring(#clientScripts))
+for _, s in ipairs(clientScripts) do
+	add(s)
 end
 
 -- ======================================================================
--- 5. LOCALPLAYER ATTRIBUTES, DATA FOLDERS & VALUES
+-- 5. LOCALPLAYER ATTRIBUTES & ALL DATA PATHS
 -- ======================================================================
-section("5. LOCALPLAYER ATTRIBUTES & DATA")
+section("5. LOCALPLAYER ATTRIBUTES & ALL DATA PATHS")
 if LocalPlayer then
 	local attrs = LocalPlayer:GetAttributes()
 	local keys = {}
@@ -264,159 +347,78 @@ if LocalPlayer then
 	table.sort(keys)
 	add("LocalPlayer Attributes (" .. tostring(#keys) .. "):")
 	for _, k in ipairs(keys) do
-		add(string.format("  - %-24s = %s", tostring(k), tostring(attrs[k])))
+		add(string.format("  - %-26s = %s", tostring(k), tostring(attrs[k])))
 	end
 	add("")
-	add("LocalPlayer Children Tree (excluding PlayerGui/PlayerScripts):")
+	add("LocalPlayer Non-GUI Children Paths:")
 	for _, child in ipairs(LocalPlayer:GetChildren()) do
-		if child.Name ~= "PlayerGui" and child.Name ~= "PlayerScripts" and child.Name ~= "Backpack" then
-			dumpTree(child, 4, 60, false)
+		if child.Name ~= "PlayerGui" and child.Name ~= "PlayerScripts" then
+			add("  [Root] " .. safePath(child) .. " [" .. child.ClassName .. "]" .. formatValue(child) .. formatAttrs(child))
+			dumpAllPaths(child, false, 1500)
 		end
 	end
-	local bp = LocalPlayer:FindFirstChild("Backpack")
-	if bp then
-		add("")
-		dumpTree(bp, 2, 40, true)
-	end
 end
 
 -- ======================================================================
--- 6. WORKSPACE TOP-LEVEL & INTERACTABLES (NPCs, PROMPTS, CLICKDETECTORS)
+-- 6. ALL REPLICATEDSTORAGE PATHS (NO DEPTH LIMIT)
 -- ======================================================================
-section("6. WORKSPACE TOP-LEVEL CHILDREN")
-local wsChildren = workspace:GetChildren()
-table.sort(wsChildren, function(a, b)
-	return a.Name < b.Name
-end)
-for _, c in ipairs(wsChildren) do
-	local n = 0
-	pcall(function()
-		n = #c:GetChildren()
-	end)
-	add(string.format("  - %-30s [%-16s] children=%d%s", c.Name, c.ClassName, n, formatAttrs(c)))
-end
-
-section("7. ALL PROXIMITYPROMPTS & CLICKDETECTORS IN WORKSPACE")
-local prompts, clicks = {}, {}
-pcall(function()
-	for _, desc in ipairs(workspace:GetDescendants()) do
-		if desc:IsA("ProximityPrompt") then
-			prompts[#prompts + 1] = desc
-		elseif desc:IsA("ClickDetector") then
-			clicks[#clicks + 1] = desc
-		end
-	end
-end)
-table.sort(prompts, function(a, b)
-	return safePath(a) < safePath(b)
-end)
-table.sort(clicks, function(a, b)
-	return safePath(a) < safePath(b)
-end)
-add("ProximityPrompts (" .. tostring(#prompts) .. "):")
-for i = 1, math.min(#prompts, 120) do
-	local p = prompts[i]
-	local posStr = ""
-	if p.Parent and p.Parent:IsA("BasePart") then
-		local pos = p.Parent.Position
-		posStr = string.format(" Pos=(%.0f,%.0f,%.0f)", pos.X, pos.Y, pos.Z)
-	end
-	add(string.format(
-		"  - %s | Action='%s' | Obj='%s' | Dist=%s | Enabled=%s%s",
-		safePath(p),
-		tostring(p.ActionText),
-		tostring(p.ObjectText),
-		tostring(p.MaxActivationDistance),
-		tostring(p.Enabled),
-		posStr
-	))
-end
-add("ClickDetectors (" .. tostring(#clicks) .. "):")
-for i = 1, math.min(#clicks, 80) do
-	local c = clicks[i]
-	add(string.format("  - %s | MaxDist=%s", safePath(c), tostring(c.MaxActivationDistance)))
-end
+section("6. ALL REPLICATEDSTORAGE PATHS")
+dumpAllPaths(ReplicatedStorage, true, 5000)
 
 -- ======================================================================
--- 8. LOBBY / MAP FOLDERS & NPCS
+-- 7. ALL WORKSPACE INTERACTIVE / NON-DECO PATHS (NPCs, PROMPTS, TITANS, LOBBY)
 -- ======================================================================
-section("8. WORKSPACE INTERESTING FOLDERS (NPCs / Interactables / Map / Titans)")
-local interestingNames = {
-	"NPCs", "NPC", "Interactables", "Interactable", "Portals", "Queues", "Queue",
-	"Missions", "Raids", "Lobby", "Shop", "Spawns", "Titans", "Unclimbable", "Climbable",
-	"Characters", "Waves", "Cannon", "Supply", "Reloads", "Map",
-}
-for _, name in ipairs(interestingNames) do
-	local folder = workspace:FindFirstChild(name)
-	if folder then
-		add("")
-		dumpTree(folder, 3, 40, true)
-	end
-end
+section("7. ALL WORKSPACE PATHS (ALL NON-DECO + PROMPTS + CLICKDETECTORS)")
+dumpAllPaths(workspace, true, 5000)
 
 -- ======================================================================
--- 9. PLAYERGUI FULL MENU & BUTTON TREE
+-- 8. ALL PLAYERGUI PATHS (EVERY MENU, FRAME, BUTTON, TEXT)
 -- ======================================================================
-section("9. PLAYERGUI SCREENGUIS & INTERACTIVE ELEMENTS")
+section("8. ALL PLAYERGUI PATHS")
 local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
 if pg then
-	local guis = pg:GetChildren()
-	table.sort(guis, function(a, b)
-		return a.Name < b.Name
-	end)
-	add("Total PlayerGui children: " .. tostring(#guis))
-	for _, g in ipairs(guis) do
-		local enabled = g:IsA("LayerCollector") and tostring(g.Enabled) or "n/a"
-		add(string.format("  * %-28s [%s] Enabled=%s", g.Name, g.ClassName, enabled))
-	end
-	add("")
-	for _, g in ipairs(guis) do
-		if g:IsA("ScreenGui") and g.Name ~= "XouraHub" and g.Name ~= "Chat" and g.Name ~= "BubbleChat" and g.Name ~= "Freecam" then
-			add("--- ScreenGui: " .. g.Name .. " (Enabled=" .. tostring(g.Enabled) .. ") ---")
-			dumpTree(g, 4, 50, true)
+	for _, g in ipairs(pg:GetChildren()) do
+		if g.Name ~= "XouraHub" and g.Name ~= "Chat" and g.Name ~= "BubbleChat" and g.Name ~= "Freecam" then
+			add("")
+			add("--- ScreenGui: " .. safePath(g) .. " [" .. g.ClassName .. "]" .. formatUiExtra(g) .. " ---")
+			dumpAllPaths(g, true, 2500)
 		end
 	end
-else
-	add("  (PlayerGui not found)")
 end
 
 -- ======================================================================
--- 10. CHARACTER RIG, BLADES & WEAPON STATE
+-- 9. OTHER SERVICES (StarterGui, Teams, Lighting, ReplicatedFirst)
 -- ======================================================================
-section("10. CHARACTER RIG & BLADE/SPEAR STATE")
-local char = LocalPlayer and LocalPlayer.Character
-if char then
-	add("Character: " .. safePath(char) .. formatAttrs(char))
-	local rig = char:FindFirstChild("Rig_" .. LocalPlayer.Name) or char:FindFirstChild("Rig")
-	if rig then
-		dumpTree(rig, 3, 40, false)
-	else
-		add("  (No Rig_<Name> child on character — normal in Lobby)")
-	end
-else
-	add("  (Character not spawned)")
+section("9. OTHER SERVICES (StarterGui, Teams, Lighting, ReplicatedFirst)")
+for _, svc in ipairs({ StarterGui, Teams, Lighting, ReplicatedFirst }) do
+	add("--- " .. svc.Name .. " ---")
+	dumpAllPaths(svc, true, 500)
 end
 
 -- ======================================================================
--- SAVE & COPY
+-- SAVE FILES & CLIPBOARD
 -- ======================================================================
 local report = table.concat(lines, "\n")
-local fileName = "Xourav2_FullDump_" .. tostring(game.PlaceId) .. ".txt"
-local saved, savedLatest, copied = false, false, false
+local modReport = table.concat(modLines, "\n")
+local fullFile = "Xourav2_FullDump_" .. tostring(game.PlaceId) .. ".txt"
+local modFile = "Xourav2_Modules_" .. tostring(game.PlaceId) .. ".txt"
 
+local savedFull, savedLatest, savedMods, copied = false, false, false, false
 if type(writefile) == "function" then
-	saved = pcall(writefile, fileName, report)
+	savedFull = pcall(writefile, fullFile, report)
 	savedLatest = pcall(writefile, "Xourav2_FullDump.txt", report)
+	savedMods = pcall(writefile, modFile, modReport)
 end
 if type(setclipboard) == "function" then
 	copied = pcall(setclipboard, report)
 end
 
 print("============================================================")
-print("[Xourav2 Full Dump] Complete!")
-print("  Mode       : " .. modeGuess .. " (PlaceId=" .. tostring(game.PlaceId) .. ")")
-print("  Total Lines: " .. tostring(#lines) .. " (" .. tostring(#report) .. " bytes)")
-print("  Remotes    : " .. tostring(#foundRemotes) .. " | Modules: " .. tostring(#modules) .. " | Prompts: " .. tostring(#prompts))
-print("  Saved File : " .. (saved and fileName or "failed") .. " (latest=" .. tostring(savedLatest) .. ")")
-print("  Clipboard  : " .. tostring(copied))
+print("[Xourav2 Complete Dump] Done!")
+print("  Mode          : " .. modeGuess .. " (PlaceId=" .. tostring(game.PlaceId) .. ")")
+print("  Total Lines   : " .. tostring(#lines) .. " (" .. tostring(#report) .. " bytes)")
+print("  Remotes       : " .. tostring(#foundRemotes) .. " | RS Modules: " .. tostring(#rsModules) .. " | Client Scripts: " .. tostring(#clientScripts))
+print("  Saved Full    : " .. (savedFull and fullFile or "failed") .. " (latest=" .. tostring(savedLatest) .. ")")
+print("  Saved Modules : " .. (savedMods and modFile or "failed"))
+print("  Clipboard     : " .. tostring(copied))
 print("============================================================")

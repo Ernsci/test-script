@@ -639,7 +639,11 @@ local ok4, ok5 = xpcall(function(...)
 				table.remove(Warn.list, 1)
 			end
 			helper()
-			Hub.say(("[Warning] %d/%d%s"):format(#Warn.list, Warn.MAX, key and (" | " .. tostring(key)) or ""))
+			local cnt = Warn.Count()
+			Hub.say(("[Warning] %d/%d%s"):format(cnt, Warn.MAX, key and (" | " .. tostring(key)) or ""))
+			if Warn.SendAlert then
+				pcall(Warn.SendAlert, cnt >= Warn.MAX and "SHADOW BAN DETECTED" or "In-Game Warning Detected", key, cnt)
+			end
 		end
 		function Warn.NextExpiry()
 			cb()
@@ -662,7 +666,16 @@ local ok4, ok5 = xpcall(function(...)
 	end
 	do
 		local cur = Hub.Warn
-		local tbl = { Enabled = false, Limit = 3, Active = false, Since = 0, Saved = {}, Island = false }
+		local tbl = {
+			Enabled = true,
+			Limit = 3,
+			Active = false,
+			Since = 0,
+			Saved = {},
+			Island = true,
+			EarlyThrottle = true,
+			WebhookAlert = true,
+		}
 		cur.Pause = tbl
 		local tmp = "AZ_AOTR_v2/" .. tostring(LocalPlayer.UserId) .. "/WarnPause.json"
 		local function cb()
@@ -691,6 +704,8 @@ local ok4, ok5 = xpcall(function(...)
 						since = tbl.Since,
 						saved = tbl.Saved,
 						island = tbl.Island,
+						earlyThrottle = tbl.EarlyThrottle,
+						webhookAlert = tbl.WebhookAlert,
 					})
 				)
 			end)
@@ -699,8 +714,10 @@ local ok4, ok5 = xpcall(function(...)
 			if cb() and isfile(tmp) then
 				local data = HttpService2:JSONDecode(readfile(tmp))
 				if type(data) == "table" then
-					tbl.Enabled = data.enabled == true
-					tbl.Island = data.island == true
+					tbl.Enabled = data.enabled ~= false
+					tbl.Island = data.island ~= false
+					tbl.EarlyThrottle = data.earlyThrottle ~= false
+					tbl.WebhookAlert = data.webhookAlert ~= false
 					tbl.Limit = math.clamp(math.floor(tonumber(data.limit) or 3), 1, 4)
 					tbl.Active = data.active == true
 					tbl.Since = tonumber(data.since) or 0
@@ -710,6 +727,52 @@ local ok4, ok5 = xpcall(function(...)
 				end
 			end
 		end)
+		function cur.SendAlert(title, detail, cnt)
+			if not tbl.WebhookAlert then
+				return
+			end
+			task.spawn(function()
+				pcall(function()
+					local url = Settings and Settings.WebhookUrl
+					if type(url) ~= "string" or not url:match("^https?://") then
+						return
+					end
+					local req = (type(request) == "function" and request)
+						or (type(http_request) == "function" and http_request)
+						or (type(syn) == "table" and syn.request)
+						or (type(fluxus) == "table" and fluxus.request)
+					if type(req) ~= "function" then
+						return
+					end
+					local n = cnt or cur.Count()
+					local exp = cur.NextExpiry()
+					local expStr = exp and string.format("%d:%02d", math.floor(exp / 60), math.floor(exp % 60)) or "-"
+					local color = (n >= cur.MAX) and 15548997 or (n >= tbl.Limit and 16753920 or 16770570)
+					local payload = {
+						username = "Xoura Hub • Anti-Shadow Ban",
+						embeds = {
+							{
+								title = "⚠️ " .. tostring(title or "Warning Alert"),
+								color = color,
+								fields = {
+									{ name = "Player", value = tostring(LocalPlayer.Name), inline = true },
+									{ name = "Warnings", value = string.format("%d/%d", n, cur.MAX), inline = true },
+									{ name = "Next Expiry", value = expStr, inline = true },
+									{ name = "Detail", value = tostring(detail or "Anti-shadow ban safeguard triggered"), inline = false },
+								},
+								footer = { text = "Xoura Hub Anti-Shadow Ban" },
+							},
+						},
+					}
+					req({
+						Url = url,
+						Method = "POST",
+						Headers = { ["Content-Type"] = "application/json" },
+						Body = HttpService2:JSONEncode(payload),
+					})
+				end)
+			end)
+		end
 	end
 	do
 		local Warn = Hub.Warn
@@ -7063,10 +7126,14 @@ local ok4, ok5 = xpcall(function(...)
 		local part = accountTab
 		Hub.Guard("warning-ui", function()
 			local count = Hub.Warn
-			local cb = "Xoura Hub | v27"
+			local hubCtxSub = (type(getgenv) == "function" and getgenv().XouraHubContext) or _G.XouraHubContext
+			local isLobbySub = (hubCtxSub and hubCtxSub.IsLobby == true)
+				or game.PlaceId == 14916516914
+				or game.PlaceId == 13379208636
+			local cb = "Attack on Titan Revolution • " .. (isLobbySub and "Lobby" or "Match")
 			local state = part:PageSection({
-				Title = "⚠️ Warning",
-				Subtitle = "In-game warnings last 60 minutes each. 5/5 = Shadow Ban.",
+				Title = "⚠️ Anti-Shadow Ban & Warnings",
+				Subtitle = "In-game warnings last 60 minutes each. 5/5 = Shadow Ban. Auto-throttle + lobby cooldown keep your account safe.",
 			})
 			local slot = state:Form()
 			local ref = slot:Row()
@@ -7126,6 +7193,47 @@ local ok4, ok5 = xpcall(function(...)
 					gzPause.Save()
 				end,
 			})
+			do
+				local thrRow = slot:Row()
+				thrRow:Left():TitleStack({
+					Title = "Early Auto-Throttle",
+					Subtitle = "At 1 warning below pause limit, disables Damage Multiplier (x10) and slows slash cadence automatically.",
+				})
+				thrRow:Right():Toggle({
+					Value = gzPause.EarlyThrottle ~= false,
+					ValueChanged = function(key, val)
+						gzPause.EarlyThrottle = val and true or false
+						gzPause.Save()
+					end,
+				})
+				local whRow = slot:Row()
+				whRow:Left():TitleStack({
+					Title = "Discord Webhook Alerts",
+					Subtitle = "Sends an alert to your configured Webhook URL whenever a warning, pause, or shadow ban triggers.",
+				})
+				whRow:Right():Toggle({
+					Value = gzPause.WebhookAlert ~= false,
+					ValueChanged = function(key, val)
+						gzPause.WebhookAlert = val and true or false
+						gzPause.Save()
+					end,
+				})
+				local clrRow = slot:Row()
+				clrRow:Left():TitleStack({
+					Title = "Reset Warning Counter",
+					Subtitle = "Clears local tracked warnings and resumes farm if paused.",
+				})
+				clrRow:Right():Button({
+					Label = "Clear",
+					Pushed = function()
+						count.Clear()
+						if gzPause.Active then
+							gzPause.Active = false
+							gzPause.Save()
+						end
+					end,
+				})
+			end
 			local copy
 			local data, inst, node, entry
 			task.spawn(function()
@@ -31915,14 +32023,21 @@ local ok4, ok5 = xpcall(function(...)
 			return not InLobby and game.PlaceId ~= prev
 		end
 		local function getPOST()
-			local ok, res = pcall(function()
-				return ReplicatedStorage2:WaitForChild("Assets", 5).Remotes:WaitForChild("POST", 5)
+			pcall(function()
+				local rems = ReplicatedStorage2:WaitForChild("Assets", 5):WaitForChild("Remotes", 5)
+				local g = rems:FindFirstChild("GET")
+				local p = rems:FindFirstChild("POST")
+				if g then
+					pcall(function()
+						Hub.Net.Invoke(g, "Functions", "Teleport", "Lobby", nil)
+					end)
+				end
+				if p then
+					pcall(function()
+						Hub.Net.Fire(p, "Functions", "Teleport")
+					end)
+				end
 			end)
-			if ok and res then
-				pcall(function()
-					Hub.Net.Fire(res, "Functions", "Teleport")
-				end)
-			end
 		end
 		local function helper()
 			cRRPause.Saved = {}
@@ -31939,8 +32054,14 @@ local ok4, ok5 = xpcall(function(...)
 			scheduleRefresh()
 			pcall(Widgets.Refresh)
 			Hub.say(
-				("[Warning Pause] %d/%d warnings - farm stopped, waiting in the lobby"):format(out.Count(), out.MAX)
+				("[Warning Pause] %d/%d warnings - farm stopped, returning to lobby"):format(out.Count(), out.MAX)
 			)
+			if out.SendAlert then
+				pcall(out.SendAlert, "Warning Pause Activated", "Farm stopped and returning to Lobby to cool down.", out.Count())
+			end
+			if handler() then
+				getPOST()
+			end
 		end
 		local function cb(key)
 			for i, v in ipairs(cRRPause.Saved) do
@@ -31989,12 +32110,28 @@ local ok4, ok5 = xpcall(function(...)
 							cb("a warning expired")
 							return
 						end
-						if handler() and os.clock() - tmp > 20 then
+						if handler() and os.clock() - tmp > 10 then
 							tmp = os.clock()
 							getPOST()
 						end
 					elseif cRRPause.Enabled and out.Count() >= cRRPause.Limit then
 						helper()
+					else
+						local warnCnt = out.Count()
+						local throttleAt = math.max(1, (cRRPause.Limit or 3) - 1)
+						if cRRPause.EarlyThrottle ~= false and warnCnt >= throttleAt then
+							if Settings.DamageMultiplier then
+								applySetting("DamageMultiplier", false)
+								scheduleRefresh()
+								pcall(Widgets.Refresh)
+								Hub.say(("[Anti-Shadow Ban] Early throttle (%d/%d): Damage Multiplier disabled"):format(warnCnt, out.MAX))
+							end
+							if FarmModule and (FarmModule.AutoClickGap or 0.5) < 0.75 then
+								FarmModule.AutoClickGap = 0.75
+							end
+						elseif FarmModule and FarmModule.AutoClickGap == 0.75 and warnCnt == 0 then
+							FarmModule.AutoClickGap = 0.5
+						end
 					end
 				end)
 			end

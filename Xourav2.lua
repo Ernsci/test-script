@@ -11567,6 +11567,8 @@ local ok4, ok5 = xpcall(function(...)
 		task.spawn(function()
 			local cur, prev = nil, 0
 			local tmp = 0
+			local lastSpearReload = 0
+			local lastSpearFull = 0
 			while isAlive() do
 				task.wait(0.25)
 				local val = FarmModule.ActorReloads and FarmModule.ActorReloads()
@@ -11622,6 +11624,44 @@ local ok4, ok5 = xpcall(function(...)
 					end
 				else
 					cur = nil
+				end
+
+				local thunderMode = Settings.AutoFarmThunder or Settings.UseThunderSpears
+				if Settings.AutoReload and thunderMode and FarmModule.CanUseHere() then
+					local spearsLeft = FarmModule.SpearsLeft and FarmModule.SpearsLeft() or nil
+					local spearStuck = FarmModule.SpearStuck and FarmModule.SpearStuck() or false
+					local needSpear = (type(spearsLeft) == "number" and spearsLeft <= 0) or spearStuck
+					if needSpear then
+						local nowS = os.clock()
+						if nowS - lastSpearFull >= 4 then
+							lastSpearFull = nowS
+							local remote = inst
+							if not remote or not remote.Parent then
+								local ok, res = pcall(function()
+									return game:GetService("ReplicatedStorage").Assets.Remotes:WaitForChild("GET", 5)
+								end)
+								remote = ok and res or nil
+							end
+							if remote then
+								pcall(function() remote:InvokeServer("Spears", "Full_Reload", "Left") end)
+								pcall(function() remote:InvokeServer("Spears", "Full_Reload", "Right") end)
+								Hub.out("[Xoura Hub][Reload] spears full reload | left=" .. tostring(spearsLeft) .. " stuck=" .. tostring(spearStuck))
+							end
+						elseif nowS - lastSpearReload >= 1.5 then
+							lastSpearReload = nowS
+							local remote = inst
+							if not remote or not remote.Parent then
+								local ok, res = pcall(function()
+									return game:GetService("ReplicatedStorage").Assets.Remotes:WaitForChild("GET", 5)
+								end)
+								remote = ok and res or nil
+							end
+							if remote then
+								pcall(function() remote:InvokeServer("Spears", "Reload") end)
+								Hub.out("[Xoura Hub][Reload] spears reload | left=" .. tostring(spearsLeft))
+							end
+						end
+					end
 				end
 			end
 		end)

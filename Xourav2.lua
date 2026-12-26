@@ -8717,7 +8717,8 @@ local ok4, ok5 = xpcall(function(...)
 				return false
 			end
 			local station = opts.stationPos
-			local above = math.max(2, tonumber(opts.above) or 3)
+			local maxAct = tonumber(opts.maxAct) or 10
+			local above = math.max(2, math.min(maxAct * 0.7, 6))
 			local targetPos = station + Vector3.new(0, above, 0)
 			local lastFire = -1
 			local started = os.clock()

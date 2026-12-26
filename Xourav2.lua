@@ -243,6 +243,9 @@ local ok4, ok5 = xpcall(function(...)
 		AutoQuestThunderR1 = false,
 		AutoQuestThunderR2 = false,
 		AutoQuestThunderR3 = false,
+		QuestR1Done = false,
+		QuestR2Done = false,
+		QuestR3Done = false,
 		QuestR3Played = 0,
 		AutoUpgradeBlade = false,
 		AutoUpgradeThunder = false,
@@ -2279,6 +2282,9 @@ local ok4, ok5 = xpcall(function(...)
 			"AutoQuestThunderR1",
 			"AutoQuestThunderR2",
 			"AutoQuestThunderR3",
+			"QuestR1Done",
+			"QuestR2Done",
+			"QuestR3Done",
 			"AutoUpgradeBlade",
 			"AutoUpgradeThunder",
 			"AutoEquipThunder",
@@ -13278,45 +13284,146 @@ local ok4, ok5 = xpcall(function(...)
 	end)
 	task.wait()
 	local autoQuestTab = inGameSection:Tab({ Title = "Auto Quest", Icon = handler12("scrollFill", "checklist") })
-	local data5 = autoQuestTab:PageSection({ Title = "Auto Quest [ Thunder Spear ]", Subtitle = "Core features and settings" })
+	local data5 = autoQuestTab:PageSection({ Title = "Auto Quest [ Thunder Spear ]", Subtitle = "Single toggle auto-chains Round 1 → 2 → 3 (Prestige 1+, Lv 80+)" })
 	Hub.Guard("auto-quest-thunder", function()
 		local res2 = data5:Form()
-		local function refresh(val10, val11, val12)
-			local res = res2:Row()
-			res:Left():TitleStack({ Title = val10, Subtitle = val11 })
-			Widgets.Link(
-				res:Right():Toggle({
-					Value = Settings[val12],
-					ValueChanged = function(key, val)
-						Settings[val12] = val and true or false
-						scheduleRefresh()
-					end,
-				}),
-				Settings,
-				val12
-			)
-		end
-		refresh("Enable", nil, "AutoQuestThunder")
-		refresh(
-			"Auto Quest [ Thunder Spear ] Round ( 1 )",
-			"Round 1: stand on 3 watchtowers. Needs Prestige 1+, Lv 80+.",
-			"AutoQuestThunderR1"
-		)
-		refresh(
-			"Auto Quest [ Thunder Spear ] Round ( 2 )",
-			"Round 2: carry 3 supply crates. Needs Prestige 1+, Lv 80+.",
-			"AutoQuestThunderR2"
-		)
-		refresh(
-			"Auto Quest [ Thunder Spear ] Round ( 3 )",
-			"Round 3: plays 3 games, then stops. Needs Prestige 1+, Lv 80+.",
-			"AutoQuestThunderR3"
-		)
 		local tbl2 = { text = nil, color = "yellow", where = nil }
 		local function setQuestStatus(val8, val9)
 			tbl2.text = val8
 			tbl2.color = val9 or "yellow"
 			tbl2.where = FarmModule.CanUseHere() and "match" or "lobby"
+		end
+
+		local masterToggle
+		local r1DoneToggle, r2DoneToggle, r3DoneToggle
+		local progressLbl
+		local syncingQuest = false
+
+		local function syncThunderQuestRounds()
+			if syncingQuest then
+				return
+			end
+			syncingQuest = true
+			if not Settings.AutoQuestThunder then
+				Settings.AutoQuestThunderR1 = false
+				Settings.AutoQuestThunderR2 = false
+				Settings.AutoQuestThunderR3 = false
+			elseif not Settings.QuestR1Done then
+				Settings.AutoQuestThunderR1 = true
+				Settings.AutoQuestThunderR2 = false
+				Settings.AutoQuestThunderR3 = false
+			elseif not Settings.QuestR2Done then
+				Settings.AutoQuestThunderR1 = false
+				Settings.AutoQuestThunderR2 = true
+				Settings.AutoQuestThunderR3 = false
+			elseif not Settings.QuestR3Done then
+				Settings.AutoQuestThunderR1 = false
+				Settings.AutoQuestThunderR2 = false
+				Settings.AutoQuestThunderR3 = true
+			else
+				Settings.AutoQuestThunder = false
+				Settings.AutoQuestThunderR1 = false
+				Settings.AutoQuestThunderR2 = false
+				Settings.AutoQuestThunderR3 = false
+				setQuestStatus("All Rounds Done", "green")
+				if masterToggle then
+					pcall(function()
+						masterToggle.Value = false
+					end)
+				end
+			end
+			syncingQuest = false
+		end
+
+		-- Migrate legacy configs where a specific round was left enabled
+		if (Settings.AutoQuestThunderR1 or Settings.AutoQuestThunderR2 or Settings.AutoQuestThunderR3) and not Settings.AutoQuestThunder then
+			Settings.AutoQuestThunder = true
+		end
+		syncThunderQuestRounds()
+
+		-- 1. Single Master Toggle
+		do
+			local row = res2:Row()
+			row:Left():TitleStack({
+				Title = "Enable Auto Quest [ Thunder Spear ]",
+				Subtitle = "Runs Round 1 → Round 2 → Round 3 automatically. Skips rounds marked Done.",
+			})
+			masterToggle = row:Right():Toggle({
+				Value = Settings.AutoQuestThunder,
+				ValueChanged = function(key, val)
+					Settings.AutoQuestThunder = val and true or false
+					syncThunderQuestRounds()
+					scheduleRefresh()
+				end,
+			})
+			Widgets.Link(masterToggle, Settings, "AutoQuestThunder")
+		end
+
+		-- 2. Live Mission Progress Summary Row
+		do
+			local row = res2:Row()
+			row:Left():TitleStack({
+				Title = "Mission Progress",
+				Subtitle = "Live completion status for Round 1, Round 2, and Round 3.",
+			})
+			progressLbl = row:Right():Label({ Text = "R1: Not Done | R2: Not Done | R3: 0/3" })
+		end
+
+		-- 3. Per-Round Mark Done / Skip Toggles
+		local function addRoundRow(title, desc, doneKey)
+			local row = res2:Row()
+			row:Left():TitleStack({ Title = title, Subtitle = desc })
+			local tog = row:Right():Toggle({
+				Value = Settings[doneKey] == true,
+				ValueChanged = function(key, val)
+					Settings[doneKey] = val and true or false
+					if doneKey == "QuestR3Done" and not Settings.QuestR3Done then
+						Settings.QuestR3Played = 0
+					end
+					syncThunderQuestRounds()
+					scheduleRefresh()
+				end,
+			})
+			Widgets.Link(tog, Settings, doneKey)
+			return tog
+		end
+
+		r1DoneToggle = addRoundRow(
+			"Round 1 — Watchtowers (Mark Done / Skip)",
+			"Turn ON if you already finished Round 1 (3 watchtowers).",
+			"QuestR1Done"
+		)
+		r2DoneToggle = addRoundRow(
+			"Round 2 — Supply Crates (Mark Done / Skip)",
+			"Turn ON if you already finished Round 2 (3 supply crates).",
+			"QuestR2Done"
+		)
+		r3DoneToggle = addRoundRow(
+			"Round 3 — 3 Matches (Mark Done / Skip)",
+			"Turn ON if you already finished Round 3 (3 games).",
+			"QuestR3Done"
+		)
+
+		-- 3. Reset Progress Button
+		do
+			local row = res2:Row()
+			row:Left():TitleStack({
+				Title = "Reset Quest Progress",
+				Subtitle = "Clears Done status for Rounds 1–3 so you can run again on another slot.",
+			})
+			row:Right():Button({
+				Label = "Reset",
+				Pushed = function()
+					Settings.QuestR1Done = false
+					Settings.QuestR2Done = false
+					Settings.QuestR3Done = false
+					Settings.QuestR3Played = 0
+					syncThunderQuestRounds()
+					scheduleRefresh()
+					pcall(Widgets.Refresh)
+					setQuestStatus("Progress reset", "yellow")
+				end,
+			})
 		end
 		local RunService = game:GetService("RunService")
 		local val7 = 300
@@ -13692,6 +13799,12 @@ local ok4, ok5 = xpcall(function(...)
 					local ok, err = pcall(check)
 					if ok and err then
 						count = game.JobId
+						Settings.QuestR1Done = true
+						syncThunderQuestRounds()
+						scheduleRefresh()
+						pcall(Widgets.Refresh)
+						setQuestStatus("Round 1 done — advancing to Round 2", "green")
+						Hub.say("Auto Quest Round (1): done! Advancing to Round 2.")
 						while isAutoQuestThunderR1() and FarmModule.CanUseHere() and getWatchTower(1) do
 							task.wait(1)
 						end
@@ -14082,6 +14195,12 @@ local ok4, ok5 = xpcall(function(...)
 					if getThunderSpearSupplies(1) then
 						local ok, err = pcall(handler)
 						if ok and err then
+							Settings.QuestR2Done = true
+							syncThunderQuestRounds()
+							scheduleRefresh()
+							pcall(Widgets.Refresh)
+							setQuestStatus("Round 2 done — advancing to Round 3", "green")
+							Hub.say("Auto Quest Round (2): done! Advancing to Round 3.")
 							while isAutoQuestThunderR2() and getThunderSpearSupplies(1) do
 								task.wait(1)
 							end
@@ -14504,10 +14623,12 @@ local ok4, ok5 = xpcall(function(...)
 								Settings.QuestR3Played = (Settings.QuestR3Played or 0) + 1
 								Hub.say("Auto Quest Round (3): game " .. Settings.QuestR3Played .. "/" .. frame)
 								if Settings.QuestR3Played >= frame then
-									Settings.QuestR3Played = 0
-									Settings.AutoQuestThunderR3 = false
-									Hub.say("Auto Quest Round (3): last game, Round 3 switched off")
-									setQuestStatus("Round 3 done (3/3 games)", "green")
+									Settings.QuestR3Played = frame
+									Settings.QuestR3Done = true
+									Settings.AutoQuestThunder = false
+									syncThunderQuestRounds()
+									Hub.say("Auto Quest Round (3): all 3 rounds complete!")
+									setQuestStatus("All Rounds Done (3/3)", "green")
 								end
 								scheduleRefresh()
 								pcall(Widgets.Refresh)
@@ -14567,6 +14688,16 @@ local ok4, ok5 = xpcall(function(...)
 			task.spawn(function()
 				while isAlive() do
 					task.wait(0.4)
+					pcall(function()
+						if progressLbl then
+							local s1 = Settings.QuestR1Done and "Done" or (Settings.AutoQuestThunderR1 and "Running" or "Not Done")
+							local s2 = Settings.QuestR2Done and "Done" or (Settings.AutoQuestThunderR2 and "Running" or "Not Done")
+							local p3 = math.min(Settings.QuestR3Played or 0, frame)
+							local s3 = Settings.QuestR3Done and ("Done")
+								or (Settings.AutoQuestThunderR3 and ("Running " .. tostring(p3) .. "/" .. tostring(frame)) or (tostring(p3) .. "/" .. tostring(frame)))
+							progressLbl.Text = string.format("R1: %s | R2: %s | R3: %s", s1, s2, s3)
+						end
+					end)
 					local prev, out = "Off", "default"
 					pcall(function()
 						local cur = applySetting()
@@ -31498,6 +31629,9 @@ local ok4, ok5 = xpcall(function(...)
 			"AutoQuestThunderR1",
 			"AutoQuestThunderR2",
 			"AutoQuestThunderR3",
+			"QuestR1Done",
+			"QuestR2Done",
+			"QuestR3Done",
 			"AutoCannon",
 			"AutoRetry",
 			"AutoReady",

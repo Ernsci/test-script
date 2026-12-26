@@ -8720,8 +8720,21 @@ local ok4, ok5 = xpcall(function(...)
 			local maxAct = tonumber(opts.maxAct) or 10
 			local above = math.max(2, math.min(maxAct * 0.7, 6))
 			local targetPos = station + Vector3.new(0, above, 0)
+			local closeRange = math.max(maxAct + 2, 12)
 			local lastFire = -1
+			local closeSince = nil
+			local promptTried = false
+			local loggedErr = false
 			local started = os.clock()
+			local function fireReload()
+				return pcall(function()
+					if opts.remote:IsA("RemoteFunction") then
+						opts.remote:InvokeServer(table.unpack(opts.args))
+					else
+						opts.remote:FireServer(table.unpack(opts.args))
+					end
+				end)
+			end
 			while isAlive() do
 				if opts.isDone() then
 					pcall(function() hrp.AssemblyLinearVelocity = Vector3.zero end)
@@ -8746,19 +8759,36 @@ local ok4, ok5 = xpcall(function(...)
 				pcall(function()
 					hrp.AssemblyLinearVelocity = dir * speed
 				end)
-				if (os.clock() - lastFire) >= 0.5 then
-					lastFire = os.clock()
-					pcall(function()
-						opts.remote:InvokeServer(table.unpack(opts.args))
-					end)
-					log(("free-style refill: reload fired (dist=%.1f)"):format(dis))
+				local stationDist = (station - hrp.Position).Magnitude
+				if stationDist <= closeRange then
+					closeSince = closeSince or os.clock()
+					if (os.clock() - lastFire) >= 0.4 then
+						lastFire = os.clock()
+						local okFire, errFire = fireReload()
+						if not okFire and not loggedErr then
+							loggedErr = true
+							log("free-style refill: fire error: " .. tostring(errFire))
+						else
+							log(("free-style refill: reload fired (dist=%.1f)"):format(stationDist))
+						end
+					end
+					-- Safe zero-hook fallback if remote alone hasn't completed after 3s at station
+					if not promptTried and opts.prompt and (os.clock() - closeSince) >= 3 then
+						promptTried = true
+						if type(fireproximityprompt) == "function" then
+							pcall(fireproximityprompt, opts.prompt)
+							log("free-style refill: fired proximity prompt fallback")
+						end
+					end
 				end
 				if (os.clock() - started) > 25 then
+					pcall(function() hrp.AssemblyLinearVelocity = Vector3.zero end)
 					log("free-style refill: timeout")
 					return false
 				end
 				task.wait(0.1)
 			end
+			pcall(function() if hrp then hrp.AssemblyLinearVelocity = Vector3.zero end end)
 			return false
 		end
 		local cfg
@@ -12049,6 +12079,7 @@ local ok4, ok5 = xpcall(function(...)
 						args = { "Attacks", "Reload", inst },
 						stationPos = data,
 						maxAct = stationPrompt and stationPrompt.MaxActivationDistance or nil,
+						prompt = stationPrompt,
 						isDone = helper,
 						log = wrap,
 					})
@@ -12338,6 +12369,7 @@ local ok4, ok5 = xpcall(function(...)
 								args = { "Attacks", "Reload", data },
 								stationPos = res,
 								maxAct = wavePrompt and wavePrompt.MaxActivationDistance or nil,
+								prompt = wavePrompt,
 								isDone = function()
 									return not applySetting()
 								end,

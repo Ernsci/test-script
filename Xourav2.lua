@@ -11339,6 +11339,12 @@ local ok4, ok5 = xpcall(function(...)
 			return false
 		end
 		local function getBladeSetCount()
+			if FarmModule.BladeSpare then
+				local spare, maxSpare = FarmModule.BladeSpare()
+				if type(spare) == "number" then
+					return spare, maxSpare, maxSpare and (tostring(spare) .. "/" .. tostring(maxSpare)) or tostring(spare)
+				end
+			end
 			local v = LocalPlayer:GetAttribute("SH_Reloads")
 				or LocalPlayer:GetAttribute("Reloads")
 				or LocalPlayer:GetAttribute("BladeSets")
@@ -11355,48 +11361,22 @@ local ok4, ok5 = xpcall(function(...)
 					return tonumber(n), nil, v
 				end
 			end
-			local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-			local ui = pg and (pg:FindFirstChild("UI") or pg:FindFirstChild("Interface") or pg:FindFirstChild("Interface "))
-			if ui then
-				local hud = ui:FindFirstChild("HUD") or ui
-				for _, d in ipairs(hud:GetDescendants()) do
-					if d:IsA("TextLabel") or d:IsA("TextButton") then
-						local text = tostring(d.Text or "")
-						local a, b = string.match(text, "^(%d+)%s*/%s*(%d+)$")
-						if a and b then
-							return tonumber(a), tonumber(b), text
-						end
-					end
-				end
-			end
 			return nil, nil, nil
 		end
 		local function shouldAutoReloadBlades()
 			local sets, maxSets = getBladeSetCount()
 			local broken = isBroken()
+			if not broken then
+				return false, "ok", false, sets, maxSets
+			end
 			if type(sets) == "number" then
 				if sets <= 0 then
-					return false, "refill", broken, sets, maxSets
+					return false, "refill", true, 0, maxSets
 				end
-				if (sets == 1 or sets == 2) and broken then
-					return true, "reload", broken, sets, maxSets
-				end
-				if type(maxSets) == "number" and sets >= maxSets then
-					if broken and (os.clock() - (FarmModule.RefillDoneAt or -999)) > 8 then
-						return true, "reload-full", broken, sets, maxSets
-					end
-					return false, "full", broken, sets, maxSets
-				end
-				if broken then
-					return true, "reload", broken, sets, maxSets
-				end
-				return false, "ok", broken, sets, maxSets
+				return true, "reload", true, sets, maxSets
 			end
-			-- unknown set count: only reload when clearly broken (no intact blade found)
-			if broken then
-				return true, "reload-unknown", broken, sets, maxSets
-			end
-			return false, "unknown", broken, sets, maxSets
+			-- unknown spare count: reload when blades are clearly broken
+			return true, "reload-unknown", true, sets, maxSets
 		end
 		FarmModule.BladesEmpty = function()
 			if isBroken() then
@@ -11505,13 +11485,17 @@ local ok4, ok5 = xpcall(function(...)
 								tmp = tmp + 1
 							end
 							FarmModule.ReloadRejects = tmp
+							local spareNow, spareMax = getBladeSetCount()
 							Hub.out(
 								"[Xoura Hub][Reload] fire | result="
 									.. tostring(FarmModule.LastReload)
-									.. " | Segments="
-									.. tostring(LocalPlayer:GetAttribute("SH_Segments"))
-									.. " Reloads="
-									.. tostring(LocalPlayer:GetAttribute("SH_Reloads"))
+									.. " | Spare="
+									.. tostring(spareNow)
+									.. (spareMax and ("/" .. tostring(spareMax)) or "")
+									.. " Refills="
+									.. tostring(LocalPlayer:GetAttribute("Refills"))
+									.. "/"
+									.. tostring(LocalPlayer:GetAttribute("Max_Refills"))
 									.. " AllBroken="
 									.. tostring(isBroken())
 							)
@@ -11787,12 +11771,12 @@ local ok4, ok5 = xpcall(function(...)
 		local function findChild()
 			local cur = FarmModule.ActorReloads and FarmModule.ActorReloads()
 			if cur ~= nil then
-				return cur
+				return cur, nil
 			end
 			local res = isRig()
 			local lowerTorso = res and res:FindFirstChild("LowerTorso")
 			if not lowerTorso then
-				return nil
+				return nil, nil
 			end
 			local val, tmp = 0, 0
 			for i, v in ipairs(lowerTorso:GetChildren()) do
@@ -11804,9 +11788,19 @@ local ok4, ok5 = xpcall(function(...)
 				end
 			end
 			if val == 0 then
-				return nil
+				for i, v in ipairs(lowerTorso:GetChildren()) do
+					if v.Name:match("^Right_%d+$") then
+						val = val + 1
+						if not v:GetAttribute("Used") then
+							tmp = tmp + 1
+						end
+					end
+				end
 			end
-			return tmp
+			if val == 0 then
+				return nil, nil
+			end
+			return tmp, val
 		end
 		FarmModule.BladeSpare = findChild
 		local function callback()
@@ -11842,6 +11836,15 @@ local ok4, ok5 = xpcall(function(...)
 			end
 			return nil
 		end
+		local function getMaxRefills()
+			local maxRefills = LocalPlayer:GetAttribute("Max_Refills")
+			if type(maxRefills) == "number" then
+				return maxRefills
+			end
+			return nil
+		end
+		FarmModule.RefillsLeft = getRefills
+		FarmModule.MaxRefills = getMaxRefills
 		local function isRefillStandoff(x, t, a)
 			local out = x + Vector3.new(0, 3, 0)
 			local num = tonumber(Settings.RefillStandoff) or 0
@@ -11968,12 +11971,20 @@ local ok4, ok5 = xpcall(function(...)
 			end
 			local UserInputService = game:GetService("UserInputService").TouchEnabled
 			local entry = getRefills()
+			local startSpare = findChild()
 			local function helper()
 				if not (isAutoRefillsBlade() or isAutoRefillsThunder()) then
 					return true
 				end
 				local res = getRefills()
-				return entry ~= nil and res ~= nil and res < entry
+				if entry ~= nil and res ~= nil and res < entry then
+					return true
+				end
+				local curSpare = findChild()
+				if type(startSpare) == "number" and type(curSpare) == "number" and curSpare > startSpare then
+					return true
+				end
+				return false
 			end
 			local function cb(key)
 				local now = os.clock()
@@ -12546,19 +12557,19 @@ local ok4, ok5 = xpcall(function(...)
 				task.wait(1)
 				if Settings.AutoRefillsBlade and os.clock() - tmp >= 3 then
 					local val = FarmModule.BladesEmpty and FarmModule.BladesEmpty()
-					local res = findChild()
+					local res, maxSpare = findChild()
 					if val or res == 0 then
 						tmp = os.clock()
 						print(
 							string.format(
-								"[Xoura Hub][RefillCheck] empty=%s spare=%s need=%s refills=%s actorFresh=%s seg=%s rel=%s canUse=%s status=%s",
+								"[Xoura Hub][RefillCheck] empty=%s spare=%s/%s need=%s refills=%s/%s weapon=%s canUse=%s status=%s",
 								tostring(val),
 								tostring(res),
+								tostring(maxSpare),
 								tostring(isAutoRefillsBlade()),
 								tostring(LocalPlayer:GetAttribute("Refills")),
-								tostring(FarmModule.ActorActive and FarmModule.ActorActive()),
-								tostring(LocalPlayer:GetAttribute("SH_Segments")),
-								tostring(LocalPlayer:GetAttribute("SH_Reloads")),
+								tostring(LocalPlayer:GetAttribute("Max_Refills")),
+								tostring(LocalPlayer:GetAttribute("Weapon")),
 								tostring(FarmModule.CanUseHere()),
 								tostring(panel)
 							)
